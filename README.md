@@ -50,6 +50,7 @@ Based upon the original work by [@arjenbos](https://github.com/arjenbos/ha-postn
 - A [PostNL](https://jouw.postnl.nl) account (the credentials you use on jouw.postnl.nl / the PostNL mobile app)
   - Both **Netherlands and Belgium** PostNL accounts are supported — they share the same backend, so your parcels come through either way. (MyMail letter scanning is a Netherlands-only feature and stays empty for Belgian mail.)
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Marketplace (recommended)
@@ -66,6 +67,7 @@ Or click the button below to open it directly in the Marketplace:
 
 1. Copy the `postnl` folder into your `config/custom_components/` directory
 2. Restart Home Assistant
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
