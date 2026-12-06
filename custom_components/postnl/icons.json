@@ -47,5 +47,13 @@
         "default": "mdi:email-open"
       }
     }
+  },
+  "services": {
+    "track_parcel": {
+      "service": "mdi:package-variant-plus"
+    },
+    "untrack_parcel": {
+      "service": "mdi:package-variant-minus"
+    }
   }
 }

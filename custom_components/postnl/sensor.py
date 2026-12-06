@@ -21,7 +21,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import PostNLConfigEntry
-from .const import DOMAIN, ParcelStatus
+from .const import CONF_SOURCE, DOMAIN, SOURCE_ACCOUNT, ParcelStatus
 from .coordinator import PostNLCoordinator
 from .device import ATTRIBUTION, build_device_info
 
@@ -107,14 +107,20 @@ async def async_setup_entry(
         PostNLAwaitingPickupSensor(coordinator=coordinator, userinfo=userinfo),
         PostNLNextDeliverySensor(coordinator=coordinator, userinfo=userinfo),
         PostNLEnRouteToPickupPointSensor(coordinator=coordinator, userinfo=userinfo),
-        PostNLOutgoingParcelsSensor(coordinator=coordinator, userinfo=userinfo),
         PostNLDeliveredParcelsSensor(coordinator=coordinator, userinfo=userinfo),
-        PostNLOutgoingDeliveredParcelsSensor(
-            coordinator=coordinator, userinfo=userinfo
-        ),
-        PostNLLettersSensor(coordinator=coordinator, userinfo=userinfo),
         PostNLLastUpdateSensor(coordinator=coordinator, userinfo=userinfo),
     ]
+    if entry.data.get(CONF_SOURCE, SOURCE_ACCOUNT) == SOURCE_ACCOUNT:
+        # A tracking hub has no outgoing parcels and no letters.
+        entities.extend(
+            [
+                PostNLOutgoingParcelsSensor(coordinator=coordinator, userinfo=userinfo),
+                PostNLOutgoingDeliveredParcelsSensor(
+                    coordinator=coordinator, userinfo=userinfo
+                ),
+                PostNLLettersSensor(coordinator=coordinator, userinfo=userinfo),
+            ]
+        )
 
     entities.extend(
         PostNLParcelSensor(
