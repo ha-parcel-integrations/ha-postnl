@@ -46,11 +46,13 @@ Based upon the original work by [@arjenbos](https://github.com/arjenbos/ha-postn
 - MyMail letters sensor plus a per-letter image entity holding the scanned photo
 - Automatic lifecycle management — per-parcel sensors are created and removed as parcels move through delivery
 - Re-authentication support — silently refreshes the PostNL token, prompts only when the refresh fails
+- **Tracking codes without an account** — follow any PostNL code (Belgium or the Netherlands) by its postcode, added with `postnl.track_parcel` or the parcel card's "Add parcel"
 
 ## Requirements
 
-- A [PostNL](https://jouw.postnl.nl) account (the credentials you use on jouw.postnl.nl / the PostNL mobile app)
+- For the **Account** mode: a [PostNL](https://jouw.postnl.nl) account (the credentials you use on jouw.postnl.nl / the PostNL mobile app)
   - Both **Netherlands and Belgium** PostNL accounts are supported — they share the same backend, so your parcels come through either way. (MyMail letter scanning is a Netherlands-only feature and stays empty for Belgian mail.)
+- For the **Tracking codes** mode: nothing but the postcode the parcels are delivered to
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
@@ -78,10 +80,25 @@ Or click the button below to open it directly in the Marketplace:
 Or set it up by hand:
 
 1. Go to **Settings → Devices & Services → Add Integration**
-2. Search for **PostNL**
-3. Enter your PostNL **email address** and **password**
-4. Choose how you want the **delivered parcels** sensor to filter (last N days, or N most recent)
-5. Click **Submit**
+2. Search for **PostNL** and pick **Account** or **Tracking codes**
+
+**Account**
+
+1. Enter your PostNL **email address** and **password**
+2. Choose how you want the **delivered parcels** sensor to filter (last N days, or N most recent)
+3. Click **Submit**
+
+**Tracking codes** (no account)
+
+1. Enter the **postcode** the parcels are delivered to and its **country** (Belgium by default, or the Netherlands)
+2. Click **Submit**. You get one entry — a hub — per postcode; add another for each postcode you receive parcels at
+3. Add codes with the `postnl.track_parcel` action, the parcel card's "Add parcel", or **Configure → Tracked codes**. Each code is looked up on PostNL's public Track & Trace before it is stored, so a typo or a wrong postcode is refused straight away
+
+A hub has the same incoming, delivered, pickup, next-delivery and per-parcel
+sensors, calendar and events as an account (no outgoing parcels, no letters). It
+stops polling once every code is delivered and starts again when you add one.
+Delivered codes stay on the delivered sensor until the retention filter drops
+them; remove them with `postnl.untrack_parcel`.
 
 ### Setup parameters
 
@@ -202,7 +219,9 @@ for a ready-to-paste notification.
 
 | Action | Description |
 |---|---|
-| `postnl.update_contents` | Set, replace or clear (empty text) what is in a parcel for a barcode; with several accounts it goes to the account that lists the barcode, or the one chosen in `config_entry_id` |
+| `postnl.track_parcel` | Start following a code on a tracking hub (`tracking_code`, optional `postal_code` / `country` to pick the hub, optional `contents`). The code is checked with PostNL first; a `postal_code` that is not a BE/NL postcode at all (the parcel card sends an account carrier's e-mail slug there) is ignored. Only exists while a tracking hub is set up |
+| `postnl.untrack_parcel` | Stop following a code (`tracking_code`, optional `postal_code`) |
+| `postnl.update_contents` | Set, replace or clear (empty text) what is in a parcel for a barcode — an account's parcel or a tracked code; with several entries it goes to the one that lists the barcode, or the one chosen in `config_entry_id` |
 
 ## Parcel status reference
 

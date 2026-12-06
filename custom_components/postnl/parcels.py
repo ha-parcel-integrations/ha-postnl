@@ -632,6 +632,88 @@ def normalize_parcel(parcel: dict, *, history: list[dict] | None = None) -> dict
     }
 
 
+def _party_name(
+    party: Any, fields: tuple[str, ...] = ("companyName", "personName")
+) -> str | None:
+    """Return a sender/recipient name from a colli ``{names: {...}}`` block."""
+    if not isinstance(party, dict):
+        return None
+    names = party.get("names") if isinstance(party.get("names"), dict) else party
+    for field in fields:
+        value = names.get(field)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _colli_window(
+    colli: dict,
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """Return ``(planned_date, planned_from, planned_to, expected)`` from a colli.
+
+    The same precedence as the account path's ``transform_shipment``: the
+    route's window once the parcel is on a route, else the ETA block.
+    """
+    route = colli.get("routeInformation") or {}
+    if route:
+        window = route.get("plannedDeliveryTimeWindow") or {}
+        return (
+            route.get("plannedDeliveryTime"),
+            window.get("startDateTime"),
+            window.get("endDateTime"),
+            route.get("expectedDeliveryTime"),
+        )
+    eta = colli.get("eta") or {}
+    return eta.get("start"), eta.get("start"), eta.get("end"), None
+
+
+def transform_tracked_colli(
+    barcode: str,
+    colli: dict | None,
+    *,
+    url: str | None,
+    include_history: bool,
+) -> dict:
+    """Map a public Track & Trace ``colli`` to the canonical parcel.
+
+    The tracking hub's counterpart of the coordinator's ``transform_shipment``:
+    there is no GraphQL shipment beside it, so the colli's own ``isDelivered``
+    and ``deliveryDate`` play its part (a true ``isDelivered`` wins, as the
+    GraphQL flag does), with the observation codes behind them
+    (``normalize_parcel`` derives status and delivery time from those). An empty ``colli`` — a code PostNL forgot, or one
+    not scanned yet — still yields a parcel, with status ``unknown``, so the
+    user keeps seeing what they asked to track.
+    """
+    colli = colli or {}
+    planned_date, planned_from, planned_to, expected = _colli_window(colli)
+    observations = _extract_observations(colli) if colli else []
+    status_message = (colli.get("statusPhase") or {}).get("message")
+    delivered = colli.get("isDelivered") is True
+    return normalize_parcel(
+        {
+            "key": barcode,
+            "barcode": barcode,
+            "name": _party_name(colli.get("sender")),
+            "url": url,
+            "shipment_type": colli.get("shipmentType"),
+            "receiver": _party_name(
+                colli.get("recipient"), ("personName", "companyName")
+            ),
+            "status_message": status_message or ("Unknown" if colli else None),
+            "observations": observations,
+            "delivered": delivered or None,
+            "delivery_date": colli.get("deliveryDate") if delivered else None,
+            "delivery_address_type": colli.get("deliveryAddressType"),
+            "planned_date": planned_date,
+            "planned_from": planned_from,
+            "planned_to": planned_to,
+            "expected_datetime": expected,
+            "dimensions": (colli.get("details") or {}).get("dimensions"),
+        },
+        history=build_history(observations) if include_history else None,
+    )
+
+
 def _parse_iso(value: str | None) -> datetime | None:
     """Parse an ISO 8601 string to an aware datetime, or ``None`` on failure.
 
