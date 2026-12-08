@@ -23,6 +23,35 @@ PLATFORMS = [
     Platform.IMAGE,
 ]
 
+# A tracking hub has no letters, so no image platform.
+TRACKING_PLATFORMS = [
+    Platform.BUTTON,
+    Platform.CALENDAR,
+    Platform.SENSOR,
+]
+
+# Two kinds of entry, picked from the config-flow menu. An entry without
+# CONF_SOURCE predates the tracking hub and is an account: account entries are
+# never migrated, so their stored data stays exactly as it was.
+CONF_SOURCE = "source"
+SOURCE_ACCOUNT = "account"
+SOURCE_TRACKING = "tracking"
+
+# A tracking hub is keyed on one delivery address: PostNL's public Track &
+# Trace looks a code up by barcode + destination country + postcode.
+CONF_POSTAL_CODE = "postal_code"
+CONF_COUNTRY = "country"
+CONF_PARCELS = "parcels"
+CONF_TRACKING_CODE = "tracking_code"
+DEFAULT_COUNTRY = "BE"
+# PostNL's own country list (/api/trackAndTrace/countries) carries these two
+# postcode patterns; every other country has none.
+POSTAL_CODE_PATTERNS = {
+    "BE": r"[0-9]{4}",
+    "NL": r"[1-9][0-9]{3}(?!SA|SD|SS)[A-Z]{2}",
+}
+COUNTRIES = list(POSTAL_CODE_PATTERNS)
+
 # Every optional key the parcel contract defines. CAPABILITIES below must be a
 # subset of this — it exists so a typo in CAPABILITIES fails a test instead of
 # silently dropping this carrier off a table on the docs site.
@@ -67,6 +96,8 @@ QUIET_WINDOW_END_HOUR = 6
 HOT_INTERVAL_MINUTES = 15
 MID_INTERVAL_MINUTES = 45
 HOT_LOOKAHEAD_HOURS = 1
+# A tracking hub knows every code it follows, so unlike the account it stops
+# polling once all of them are delivered; adding a code wakes it again.
 
 # Small, stable per-install offset added to every computed interval so
 # different installs don't all hit an anchor or tier boundary at the same

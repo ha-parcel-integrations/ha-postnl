@@ -3,11 +3,31 @@
   "config": {
     "step": {
       "user": {
+        "title": "Add PostNL",
+        "description": "Sign in with a PostNL account, or follow parcels by tracking code without an account.",
+        "menu_options": {
+          "account": "Account",
+          "tracking": "Tracking codes"
+        }
+      },
+      "account": {
         "title": "PostNL",
         "description": "Enter your PostNL account credentials.",
         "data": {
           "username": "Email address",
           "password": "Password"
+        }
+      },
+      "tracking": {
+        "title": "PostNL tracking codes",
+        "description": "PostNL looks a tracking code up by the address it is delivered to. Enter that postcode; add a separate entry for each postcode you receive parcels at. Codes are added afterwards with the postnl.track_parcel action, the parcel card or this entry's options.",
+        "data": {
+          "postal_code": "Postcode",
+          "country": "Country"
+        },
+        "data_description": {
+          "postal_code": "The postcode the parcels are delivered to, e.g. 2000 or 1234 AB.",
+          "country": "The country the parcels are delivered to."
         }
       },
       "delivered": {
@@ -34,10 +54,11 @@
       "invalid_auth": "Invalid email or password.",
       "login_failed": "PostNL could not complete the sign-in. This is usually temporary — try again in a few minutes.",
       "consent_required": "PostNL wants you to accept new terms before it lets this integration sign in. Sign in at postnl.nl in a private browser window, accept the extra permissions it asks for, then try again.",
-      "cannot_connect": "Unable to reach PostNL. Check your network."
+      "cannot_connect": "Unable to reach PostNL. Check your network.",
+      "invalid_postal_code": "This is not a valid postcode for the chosen country."
     },
     "abort": {
-      "already_configured": "This PostNL account is already configured.",
+      "already_configured": "This PostNL account or postcode is already configured.",
       "reauth_successful": "Re-authentication successful.",
       "unique_id_mismatch": "Re-authenticate with the same PostNL account this entry was set up with."
     }
@@ -67,8 +88,36 @@
               "include_history": "Add a per-parcel history attribute listing each status update (timestamp, status, original text). Off by default."
             }
           }
+        },
+        "menu_options": {
+          "parcels": "Tracked codes",
+          "settings": "Settings"
+        }
+      },
+      "parcels": {
+        "title": "Tracked codes",
+        "description": "One tracking code per line. New codes are checked with PostNL for this entry's postcode.",
+        "data": {
+          "tracking_codes": "Tracking codes"
+        }
+      },
+      "settings": {
+        "title": "Settings",
+        "data": {
+          "delivered_filter_type": "Filter by",
+          "delivered_filter_amount": "Amount",
+          "include_history": "Include status history"
+        },
+        "data_description": {
+          "delivered_filter_type": "Show delivered parcels from the last X days, or limit to the X most recent.",
+          "delivered_filter_amount": "Number of days or parcels to show.",
+          "include_history": "Add a per-parcel history attribute listing each status update (timestamp, status, original text). Off by default."
         }
       }
+    },
+    "error": {
+      "tracking_code_not_found": "PostNL does not know {tracking_code} for this postcode. Check the code and the postcode.",
+      "cannot_connect": "Unable to reach PostNL. Check your network."
     }
   },
   "selector": {
@@ -76,6 +125,12 @@
       "options": {
         "days": "Days",
         "parcels": "Number of parcels"
+      }
+    },
+    "country": {
+      "options": {
+        "be": "Belgium",
+        "nl": "Netherlands"
       }
     }
   },
@@ -147,6 +202,42 @@
     }
   },
   "services": {
+    "track_parcel": {
+      "name": "Track parcel",
+      "description": "Start following a PostNL tracking code on a tracking-codes entry. The code is checked with PostNL first.",
+      "fields": {
+        "tracking_code": {
+          "name": "Tracking code",
+          "description": "The PostNL tracking code (barcode) of the parcel."
+        },
+        "postal_code": {
+          "name": "Postcode",
+          "description": "The postcode of the tracking-codes entry to add it to. Needed when there is more than one."
+        },
+        "country": {
+          "name": "Country",
+          "description": "Country of that entry (BE or NL). Only needed to tell entries apart."
+        },
+        "contents": {
+          "name": "Contents",
+          "description": "What is in the parcel, in your own words."
+        }
+      }
+    },
+    "untrack_parcel": {
+      "name": "Stop tracking parcel",
+      "description": "Stop following a tracking code added with Track parcel.",
+      "fields": {
+        "tracking_code": {
+          "name": "Tracking code",
+          "description": "The tracking code to stop following."
+        },
+        "postal_code": {
+          "name": "Postcode",
+          "description": "Only remove it from the entry for this postcode."
+        }
+      }
+    },
     "update_contents": {
       "name": "Update parcel contents",
       "description": "Set what is in a parcel, in your own words, for a tracking code. An empty text clears it.",
@@ -169,6 +260,30 @@
   "exceptions": {
     "update_contents_entry_required": {
       "message": "No account lists this code. Choose the account to store it for."
+    },
+    "tracking_hub_required": {
+      "message": "There is no PostNL tracking-codes entry. Add one (Settings → Devices & services → PostNL → Tracking codes) first."
+    },
+    "no_hub_for_postal_code": {
+      "message": "There is no PostNL tracking-codes entry for postcode {postal_code}."
+    },
+    "no_hub_for_country": {
+      "message": "There is no PostNL tracking-codes entry for country {country}."
+    },
+    "postal_code_required": {
+      "message": "There is more than one PostNL tracking-codes entry. Pass postal_code to choose one."
+    },
+    "hub_not_loaded": {
+      "message": "That PostNL tracking-codes entry is not loaded."
+    },
+    "tracking_code_required": {
+      "message": "A tracking code is required."
+    },
+    "tracking_code_not_found": {
+      "message": "PostNL does not know tracking code {tracking_code} for postcode {postal_code} ({country}). Check the code and the postcode."
+    },
+    "cannot_connect": {
+      "message": "Unable to reach PostNL to check the tracking code. Try again later."
     }
   }
 }

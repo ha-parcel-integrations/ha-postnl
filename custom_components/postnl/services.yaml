@@ -1,3 +1,42 @@
+track_parcel:
+  fields:
+    tracking_code:
+      required: true
+      example: "3SABCD1234567"
+      selector:
+        text:
+    postal_code:
+      required: false
+      example: "2000"
+      selector:
+        text:
+    country:
+      required: false
+      example: "BE"
+      selector:
+        select:
+          options:
+            - "BE"
+            - "NL"
+    contents:
+      required: false
+      example: "Running shoes"
+      selector:
+        text:
+
+untrack_parcel:
+  fields:
+    tracking_code:
+      required: true
+      example: "3SABCD1234567"
+      selector:
+        text:
+    postal_code:
+      required: false
+      example: "2000"
+      selector:
+        text:
+
 update_contents:
   fields:
     barcode:

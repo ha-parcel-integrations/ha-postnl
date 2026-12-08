@@ -32,16 +32,26 @@ _DELIVERED_INPUT = {
 }
 
 
+async def _start_account_flow(hass):
+    """Open the config flow and pick "Account" from its menu."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["account", "tracking"]
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "account"}
+    )
+
+
 async def test_user_flow_creates_entry(hass):
     with patch(
         "custom_components.postnl.config_flow.PostNLAuth.async_login",
         new=AsyncMock(return_value=_TOKEN),
     ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
+        result = await _start_account_flow(hass)
         assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "user"
+        assert result["step_id"] == "account"
 
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], user_input=_USER_INPUT
@@ -67,9 +77,7 @@ async def test_user_flow_invalid_auth(hass):
         "custom_components.postnl.config_flow.PostNLAuth.async_login",
         new=AsyncMock(side_effect=PostNLInvalidAuth("invalidCredentials")),
     ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
+        result = await _start_account_flow(hass)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], user_input=_USER_INPUT
         )
@@ -84,9 +92,7 @@ async def test_user_flow_login_failed_is_not_reported_as_a_bad_password(hass):
         "custom_components.postnl.config_flow.PostNLAuth.async_login",
         new=AsyncMock(side_effect=PostNLAuthError("rateLimitExceeded")),
     ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
+        result = await _start_account_flow(hass)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], user_input=_USER_INPUT
         )
@@ -99,9 +105,7 @@ async def test_user_flow_reports_pending_consent(hass):
         "custom_components.postnl.config_flow.PostNLAuth.async_login",
         new=AsyncMock(side_effect=PostNLConsentRequired("authRule_consents")),
     ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
+        result = await _start_account_flow(hass)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], user_input=_USER_INPUT
         )
@@ -114,9 +118,7 @@ async def test_user_flow_cannot_connect(hass):
         "custom_components.postnl.config_flow.PostNLAuth.async_login",
         new=AsyncMock(side_effect=aiohttp.ClientError("boom")),
     ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
+        result = await _start_account_flow(hass)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], user_input=_USER_INPUT
         )
@@ -135,9 +137,7 @@ async def test_user_flow_aborts_when_already_configured(hass):
         "custom_components.postnl.config_flow.PostNLAuth.async_login",
         new=AsyncMock(return_value=_TOKEN),
     ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
+        result = await _start_account_flow(hass)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], user_input=_USER_INPUT
         )

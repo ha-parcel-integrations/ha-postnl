@@ -74,8 +74,16 @@ inbox is account-scoped (`.be` returns a byte-identical list); MyMail on `.be`
 returns HTTP 400. A NL/BE dropdown is a no-op for parcels and breaks letters —
 **do not add one.** The real Belgium gap is bpost.
 
+**The tracking hub's country is not the forbidden NL/BE dropdown** — it is part
+of the public lookup key (`{barcode}-{country}-{postcode}`), and the call still
+goes to `jouw.postnl.nl`. An entry without `data["source"]` is an account: never
+migrate or rewrite account entries to add one. `track_parcel` validates against
+PostNL before storing (a deliberate divergence from the tracking-only siblings —
+the lookup needs the postcode anyway). Hubs use a plain `OptionsFlow` + update
+listener; the account keeps `OptionsFlowWithReload` and no listener.
+
 **Every `requests` call needs its explicit timeout** — `(10, 60)` on
-`jouw_api`, `(10, 30)` on `login_api` — and every call to `login.postnl.nl`
+`jouw_api`, `(10, 30)` on `login_api` and `tracking_api` — and every call to `login.postnl.nl`
 needs the browser `USER_AGENT` from `const.py`, shared with `auth.py`'s login
 flow. `requests` has no session-level default and a hang would block an executor
 thread, and the whole refresh, forever; on `login_api.userinfo()`, which runs

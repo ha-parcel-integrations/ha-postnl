@@ -24,8 +24,10 @@ custom_components/postnl/
 ├── letters.py           pure MyMail letter parsing — no I/O, no HA objects
 ├── parcels.py           pure parcel mapping/normalization — no I/O, no HA objects
 ├── coordinator.py       poll cycle, caches, dynamic polling, event firing
+├── tracking_api.py      PostNLTrackingAPI — anonymous public Track & Trace
+├── tracking_coordinator.py  the tracking hub's poll (codes from its options)
 ├── const.py             domain, polling constants, option keys
-├── config_flow.py       login, reauth, options
+├── config_flow.py       Account / Tracking codes menu, login, reauth, options
 ├── sensor.py            summary, per-parcel, letters and diagnostic sensors
 ├── image.py             PostNLLetterImage — one entity per announced letter
 ├── button.py            refresh button
@@ -34,13 +36,42 @@ custom_components/postnl/
 ├── device_trigger.py    six no-code triggers
 ├── diagnostics.py       redacted diagnostics
 ├── contents.py          user-set parcel contents, one store per entry
-└── services.py          the update_contents action
+└── services.py          track_parcel / untrack_parcel / update_contents
 ```
 
 There is no `api.py`. The transport is split by API rather than gathered behind
-one client. `services.py` holds only `update_contents` (with `contents.py`, the
-per-entry store of the user's own parcel contents); there are no track/untrack
-services because the account feed is the source of parcels.
+one client. `update_contents` (with `contents.py`, the per-entry store of the
+user's own parcel contents) serves every entry; `track_parcel` /
+`untrack_parcel` exist only while a tracking hub is loaded, because an
+account's feed is its own source of parcels.
+
+## Two kinds of entry
+
+The config flow opens with a menu: **Account** (the login flow) or **Tracking
+codes**. `entry.data[source]` tells them apart; an entry without it predates the
+menu and is an account — account entries are never migrated, so their stored data
+stays byte-for-byte what it was.
+
+A **tracking hub** is one delivery address (country + postcode, unique id
+`tracking_{country}_{postcode}`), like bpost and Trunkrs: PostNL's public Track &
+Trace looks a code up as `GET /track-and-trace/api/trackAndTrace/{barcode}-{country}-{postcode}`
+with no login (the web app's `ShipmentKeyHelper.buildKey`), and answers with the
+same `colli` shape the account path reads — so `parcels.transform_tracked_colli`
+reuses `normalize_parcel`, and `delivered` / `delivered_at` come from the
+observation codes alone (there is no GraphQL shipment beside it). An unknown code
+answers `{"colli": {}}`, which is how `track_parcel` and the options flow refuse
+a typo before storing it.
+
+`PostNLTrackingCoordinator` subclasses the account coordinator and publishes the
+same `{"receiver", "sender"}` data, so the sensors, calendar, button, events and
+diagnostics need no hub branch beyond skipping the outgoing/letters sensors and
+the image platform. The platforms key on `userinfo`; a hub gets one from
+`hub_userinfo` (`account_id = tracking_{cc}_{postcode}`, device "PostNL
+({postcode})"), so entity ids read `sensor.postnl_2000_incoming_parcels` and the
+parcel card sends that postcode back as `postal_code`. Unlike the account it knows
+every code it follows, so it stops polling (`update_interval = None`) once all are
+delivered and never re-fetches a delivered code; its update listener (hubs only —
+the account keeps `OptionsFlowWithReload`) refreshes when codes change.
 
 `parcels.py` and `letters.py` are deliberately free of I/O and HA objects (beyond
 the config entry's options) so the mapping logic stays unit-testable without Home
@@ -61,7 +92,9 @@ GraphQL inbox is account-scoped, not domain-scoped (`.be` returns a
 byte-identical list), and MyMail on `.be` returns HTTP 400 because letters are an
 NL-only feature. A NL/BE dropdown would therefore be a no-op for parcels and
 would break letters — **do not add one.** Belgian accounts are already covered;
-the real Belgium gap is bpost.
+the real Belgium gap is bpost. The tracking hub's country is not that dropdown:
+it goes into the lookup key, and the call still goes to `jouw.postnl.nl`
+(`jouw.postnl.be` serves the same app and answers).
 
 ### Why `requests` and not aiohttp
 

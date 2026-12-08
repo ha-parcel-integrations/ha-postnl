@@ -32,6 +32,9 @@ TO_REDACT = {
     "street",
     "houseNumber",
     "city",
+    # A tracking hub's address and codes.
+    "postal_code",
+    "tracking_code",
 }
 
 
@@ -43,7 +46,7 @@ async def async_get_config_entry_diagnostics(
     coordinator = data.coordinator
     return {
         "entry_data": async_redact_data(dict(entry.data), TO_REDACT),
-        "entry_options": dict(entry.options),
+        "entry_options": async_redact_data(dict(entry.options), TO_REDACT),
         "userinfo": async_redact_data(data.userinfo, TO_REDACT),
         "last_update_success": coordinator.last_update_success,
         "polling": {
