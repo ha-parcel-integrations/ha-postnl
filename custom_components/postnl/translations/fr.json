@@ -151,7 +151,7 @@
       "name": "Mettre à jour le contenu du colis",
       "description": "Définissez ce que contient un colis, avec vos propres mots, pour un numéro de suivi. Un texte vide efface le contenu.",
       "fields": {
-        "barcode": {
+        "tracking_code": {
           "name": "Numéro de suivi",
           "description": "Le numéro de suivi du colis."
         },

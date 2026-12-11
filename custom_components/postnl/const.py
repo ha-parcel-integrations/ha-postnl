@@ -43,6 +43,7 @@ CAPABILITIES = frozenset({"weight", "dimensions", "delivery_window", "url", "his
 # the optional account it is limited to.
 CONF_CONTENTS = "contents"
 CONF_BARCODE = "barcode"
+CONF_TRACKING_CODE = "tracking_code"
 CONF_CONFIG_ENTRY_ID = "config_entry_id"
 
 CONF_DELIVERED_FILTER_TYPE = "delivered_filter_type"

@@ -13,6 +13,7 @@ from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
+import voluptuous as vol
 
 from custom_components.postnl import async_unload_entry
 from custom_components.postnl.const import DOMAIN
@@ -124,47 +125,47 @@ async def test_a_parcel_has_no_contents_without_a_stored_value(hass):
 async def test_update_contents_sets_replaces_and_clears(hass):
     entry = await _setup(hass)
 
-    await _call(hass, {"barcode": LISTED, "contents": " Running  shoes "})
+    await _call(hass, {"tracking_code": LISTED, "contents": " Running  shoes "})
     assert _contents(entry, LISTED) == "Running shoes"
 
-    await _call(hass, {"barcode": LISTED, "contents": "Winter socks"})
+    await _call(hass, {"tracking_code": LISTED, "contents": "Winter socks"})
     assert _contents(entry, LISTED) == "Winter socks"
 
-    await _call(hass, {"barcode": LISTED, "contents": "  "})
+    await _call(hass, {"tracking_code": LISTED, "contents": "  "})
     assert _contents(entry, LISTED) is None
 
 
 async def test_update_contents_without_text_clears(hass):
     entry = await _setup(hass)
-    await _call(hass, {"barcode": LISTED, "contents": "Running shoes"})
+    await _call(hass, {"tracking_code": LISTED, "contents": "Running shoes"})
 
-    await _call(hass, {"barcode": LISTED})
+    await _call(hass, {"tracking_code": LISTED})
 
     assert _contents(entry, LISTED) is None
 
 
 async def test_update_contents_normalizes_the_code(hass):
     entry = await _setup(hass)
-    await _call(hass, {"barcode": f" {LISTED.lower()} ", "contents": "Shoes"})
+    await _call(hass, {"tracking_code": f" {LISTED.lower()} ", "contents": "Shoes"})
     assert _contents(entry, LISTED) == "Shoes"
 
 
 async def test_update_contents_works_for_a_code_the_account_does_not_list(hass):
     entry = await _setup(hass)
-    await _call(hass, {"barcode": UNTRACKED, "contents": "Running shoes"})
+    await _call(hass, {"tracking_code": UNTRACKED, "contents": "Running shoes"})
 
     assert _stored(entry, UNTRACKED) == "Running shoes"
 
 
 async def test_update_contents_refreshes_only_when_something_changed(hass):
     await _setup(hass)
-    data = {"barcode": LISTED, "contents": "Running shoes"}
+    data = {"tracking_code": LISTED, "contents": "Running shoes"}
     with patch(REFRESH, new=AsyncMock()) as refresh:
         await _call(hass, data)
         assert refresh.await_count == 1
         await _call(hass, data)
         assert refresh.await_count == 1
-        await _call(hass, {"barcode": UNTRACKED})
+        await _call(hass, {"tracking_code": UNTRACKED})
         assert refresh.await_count == 1
 
 
@@ -174,7 +175,7 @@ async def test_update_contents_reaches_sent_shipments(hass):
         await hass.services.async_call(
             DOMAIN,
             "update_contents",
-            {"barcode": SENT, "contents": "Return parcel"},
+            {"tracking_code": SENT, "contents": "Return parcel"},
             blocking=True,
         )
         await hass.async_block_till_done()
@@ -187,7 +188,7 @@ async def test_update_contents_reaches_sent_shipments(hass):
 async def test_update_contents_rejects_an_empty_code(hass):
     await _setup(hass)
     with pytest.raises(ServiceValidationError):
-        await _call(hass, {"barcode": "  "})
+        await _call(hass, {"tracking_code": "  "})
 
 
 async def test_update_contents_needs_a_loaded_entry(hass):
@@ -195,7 +196,7 @@ async def test_update_contents_needs_a_loaded_entry(hass):
     entry.mock_state(hass, ConfigEntryState.SETUP_RETRY)
     try:
         with pytest.raises(ServiceValidationError):
-            await _call(hass, {"barcode": LISTED, "contents": "Shoes"})
+            await _call(hass, {"tracking_code": LISTED, "contents": "Shoes"})
     finally:
         entry.mock_state(hass, ConfigEntryState.LOADED)
 
@@ -225,7 +226,7 @@ async def test_a_failed_unload_keeps_the_action(hass):
 
 async def test_a_stored_value_survives_a_restart_of_the_entry(hass, hass_storage):
     entry = await _setup(hass)
-    await _call(hass, {"barcode": LISTED, "contents": "Running shoes"})
+    await _call(hass, {"tracking_code": LISTED, "contents": "Running shoes"})
     store = entry.runtime_data.coordinator.contents_store
     await store._store.async_save(store._data_to_save())
 
@@ -246,7 +247,7 @@ async def test_an_entry_without_a_store_file_works(hass, hass_storage):
 
 async def test_removing_the_entry_removes_its_store(hass, hass_storage):
     entry = await _setup(hass)
-    await _call(hass, {"barcode": LISTED, "contents": "Running shoes"})
+    await _call(hass, {"tracking_code": LISTED, "contents": "Running shoes"})
     store = entry.runtime_data.coordinator.contents_store
     await store._store.async_save(store._data_to_save())
     key = STORE_KEY % entry.entry_id
@@ -264,7 +265,7 @@ async def test_a_contents_change_alone_fires_no_event(hass):
     for name in ("registered", "status_changed", "delivered"):
         hass.bus.async_listen(f"{DOMAIN}_parcel_{name}", events.append)
 
-    await _call(hass, {"barcode": LISTED, "contents": "Running shoes"})
+    await _call(hass, {"tracking_code": LISTED, "contents": "Running shoes"})
 
     assert events == []
 
@@ -316,7 +317,7 @@ async def _two_accounts(hass, first_codes, second_codes, second_sent=()):
 async def test_several_accounts_store_in_the_one_that_lists_the_code(hass):
     first, second = await _two_accounts(hass, (LISTED,), (OTHER,))
 
-    refresh = await _call_quiet(hass, {"barcode": OTHER, "contents": "Shoes"})
+    refresh = await _call_quiet(hass, {"tracking_code": OTHER, "contents": "Shoes"})
 
     assert _stored(first, OTHER) is None
     assert _stored(second, OTHER) == "Shoes"
@@ -326,7 +327,7 @@ async def test_several_accounts_store_in_the_one_that_lists_the_code(hass):
 async def test_several_accounts_find_a_sent_shipment(hass):
     first, second = await _two_accounts(hass, (LISTED,), (), (SENT,))
 
-    await _call_quiet(hass, {"barcode": SENT, "contents": "Shoes"})
+    await _call_quiet(hass, {"tracking_code": SENT, "contents": "Shoes"})
 
     assert _stored(first, SENT) is None
     assert _stored(second, SENT) == "Shoes"
@@ -335,7 +336,7 @@ async def test_several_accounts_find_a_sent_shipment(hass):
 async def test_a_code_in_two_accounts_is_stored_in_both(hass):
     first, second = await _two_accounts(hass, (LISTED,), (LISTED,))
 
-    refresh = await _call_quiet(hass, {"barcode": LISTED, "contents": "Shoes"})
+    refresh = await _call_quiet(hass, {"tracking_code": LISTED, "contents": "Shoes"})
 
     assert _stored(first, LISTED) == "Shoes"
     assert _stored(second, LISTED) == "Shoes"
@@ -346,7 +347,7 @@ async def test_several_accounts_refresh_only_where_the_value_changed(hass):
     first, second = await _two_accounts(hass, (LISTED,), (LISTED,))
     first.runtime_data.coordinator.contents_store.async_set(LISTED, "Shoes")
 
-    refresh = await _call_quiet(hass, {"barcode": LISTED, "contents": "Shoes"})
+    refresh = await _call_quiet(hass, {"tracking_code": LISTED, "contents": "Shoes"})
 
     assert _stored(second, LISTED) == "Shoes"
     assert refresh.await_count == 1
@@ -356,7 +357,7 @@ async def test_an_unknown_code_with_several_accounts_needs_an_account(hass):
     first, second = await _two_accounts(hass, (LISTED,), (LISTED,))
 
     with pytest.raises(ServiceValidationError) as raised:
-        await _call_quiet(hass, {"barcode": UNTRACKED, "contents": "Shoes"})
+        await _call_quiet(hass, {"tracking_code": UNTRACKED, "contents": "Shoes"})
 
     assert raised.value.translation_key == "update_contents_entry_required"
     assert _stored(first, UNTRACKED) is None
@@ -369,7 +370,7 @@ async def test_a_named_account_stores_even_an_unknown_code(hass):
     await _call_quiet(
         hass,
         {
-            "barcode": UNTRACKED,
+            "tracking_code": UNTRACKED,
             "contents": "Shoes",
             "config_entry_id": second.entry_id,
         },
@@ -384,7 +385,11 @@ async def test_a_named_account_limits_a_code_both_accounts_list(hass):
 
     await _call_quiet(
         hass,
-        {"barcode": LISTED, "contents": "Shoes", "config_entry_id": first.entry_id},
+        {
+            "tracking_code": LISTED,
+            "contents": "Shoes",
+            "config_entry_id": first.entry_id,
+        },
     )
 
     assert _stored(first, LISTED) == "Shoes"
@@ -396,13 +401,30 @@ async def test_a_named_account_that_is_not_loaded_is_refused(hass):
 
     with pytest.raises(ServiceValidationError):
         await _call_quiet(
-            hass, {"barcode": LISTED, "contents": "Shoes", "config_entry_id": "nope"}
+            hass,
+            {"tracking_code": LISTED, "contents": "Shoes", "config_entry_id": "nope"},
         )
 
 
 async def test_a_single_account_stores_an_unknown_code_without_naming_it(hass):
     entry = await _setup(hass)
 
-    await _call_quiet(hass, {"barcode": UNTRACKED, "contents": "Shoes"})
+    await _call_quiet(hass, {"tracking_code": UNTRACKED, "contents": "Shoes"})
 
     assert _stored(entry, UNTRACKED) == "Shoes"
+
+
+async def test_update_contents_still_takes_the_old_barcode_field(hass):
+    entry = await _setup(hass)
+    await _call(hass, {"barcode": LISTED, "contents": "Running shoes"})
+    assert entry.runtime_data.coordinator.contents_store.get(LISTED) == (
+        "Running shoes"
+    )
+
+
+async def test_update_contents_needs_a_code(hass):
+    await _setup(hass)
+    with pytest.raises(vol.Invalid):
+        await _call(hass, {"contents": "Shoes"})
+    with pytest.raises(vol.Invalid):
+        await _call(hass, {"tracking_code": LISTED, "barcode": LISTED})

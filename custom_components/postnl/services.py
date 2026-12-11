@@ -14,17 +14,29 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 import voluptuous as vol
 
-from .const import CONF_BARCODE, CONF_CONFIG_ENTRY_ID, CONF_CONTENTS, DOMAIN
+from .const import (
+    CONF_BARCODE,
+    CONF_CONFIG_ENTRY_ID,
+    CONF_CONTENTS,
+    CONF_TRACKING_CODE,
+    DOMAIN,
+)
 from .contents import normalize_code
 
 SERVICE_UPDATE_CONTENTS = "update_contents"
 
+# ``barcode`` was this action's field before the suite settled on
+# ``tracking_code``; it stays accepted so existing automations keep working.
 _UPDATE_CONTENTS_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_BARCODE): cv.string,
-        vol.Optional(CONF_CONTENTS): cv.string,
-        vol.Optional(CONF_CONFIG_ENTRY_ID): cv.string,
-    }
+    vol.All(
+        {
+            vol.Exclusive(CONF_TRACKING_CODE, "code"): cv.string,
+            vol.Exclusive(CONF_BARCODE, "code"): cv.string,
+            vol.Optional(CONF_CONTENTS): cv.string,
+            vol.Optional(CONF_CONFIG_ENTRY_ID): cv.string,
+        },
+        cv.has_at_least_one_key(CONF_TRACKING_CODE, CONF_BARCODE),
+    )
 )
 
 
@@ -34,7 +46,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         return
 
     async def _update_contents(call: ServiceCall) -> None:
-        barcode = normalize_code(call.data[CONF_BARCODE])
+        key = CONF_TRACKING_CODE if CONF_TRACKING_CODE in call.data else CONF_BARCODE
+        barcode = normalize_code(call.data[key])
         if not barcode:
             raise ServiceValidationError("A tracking code is required")
         loaded = [

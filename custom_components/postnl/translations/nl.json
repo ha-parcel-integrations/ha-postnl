@@ -151,7 +151,7 @@
       "name": "Pakketinhoud bijwerken",
       "description": "Stel in wat er in een pakket zit, in je eigen woorden, voor een trackingcode. Een lege tekst wist de inhoud.",
       "fields": {
-        "barcode": {
+        "tracking_code": {
           "name": "Trackingcode",
           "description": "De trackingcode van het pakket."
         },

@@ -151,7 +151,7 @@
       "name": "Update parcel contents",
       "description": "Set what is in a parcel, in your own words, for a tracking code. An empty text clears it.",
       "fields": {
-        "barcode": {
+        "tracking_code": {
           "name": "Tracking code",
           "description": "The tracking code of the parcel."
         },
