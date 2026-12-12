@@ -563,6 +563,25 @@ def is_pickup(
     )
 
 
+def _sender(parcel: dict) -> str | None:
+    """Return the shop that sent the parcel.
+
+    The GraphQL ``title`` (kept as ``name``) is the shop in almost every
+    payload. A shop that registers the parcel with only a company name leaves
+    the person name as ``"0"``, and ``title`` then shows that ``"0"``; Track &
+    Trace still has the shop under ``sender.names.companyName`` (kept as
+    ``sender_company``), which is what the PostNL app shows. A title without a
+    letter is taken as such a placeholder. ``source_display_name`` is
+    deliberately *not* the first choice: for parcels visible through shared
+    visibility in the PostNL app it holds the sharing account holder's name
+    rather than the shop (#13). It stays as a last-resort fallback only.
+    """
+    name = parcel.get("name")
+    if name and any(char.isalpha() for char in name):
+        return name
+    return parcel.get("sender_company") or name or parcel.get("source_display_name")
+
+
 def normalize_parcel(parcel: dict, *, history: list[dict] | None = None) -> dict:
     """Wrap a transformed PostNL parcel in the canonical carrier-agnostic shape.
 
@@ -608,12 +627,7 @@ def normalize_parcel(parcel: dict, *, history: list[dict] | None = None) -> dict
     return {
         "carrier": "PostNL",
         "barcode": parcel.get("barcode"),
-        # The GraphQL ``title`` (kept as ``name``) is the sender in every
-        # observed payload. ``source_display_name`` is deliberately *not* the
-        # first choice: for parcels visible through shared visibility in the
-        # PostNL app it holds the sharing account holder's name rather than the
-        # shop (#13). It stays as a last-resort fallback only.
-        "sender": parcel.get("name") or parcel.get("source_display_name"),
+        "sender": _sender(parcel),
         "receiver": parcel.get("receiver"),
         "contents": None,
         "status": status,
