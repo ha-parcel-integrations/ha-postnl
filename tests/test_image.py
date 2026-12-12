@@ -11,6 +11,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import requests
 
 from custom_components.postnl.image import PostNLLetterImage, async_setup_entry
 
@@ -211,6 +212,59 @@ async def test_async_image_returns_none_when_executor_raises():
     assert await img.async_image() is None
     # Cache should still be unset so the next attempt will retry.
     assert img._cached_bytes is None
+
+
+def _http_error(status: int) -> requests.HTTPError:
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(f"{status} Client Error", response=response)
+
+
+@pytest.mark.asyncio
+async def test_async_image_goes_unavailable_once_postnl_drops_the_scan(caplog):
+    # Issue #60: the letter stays listed after PostNL deletes its scan, and a
+    # warning on every frontend request flooded the log.
+    coordinator = _coordinator([_letter("L1", image_url="https://example.com/img")])
+    img, hass = _make_image(coordinator, letter_id="L1")
+    img.async_write_ha_state = MagicMock()
+    hass.async_add_executor_job = AsyncMock(side_effect=_http_error(404))
+
+    assert await img.async_image() is None
+    assert await img.async_image() is None
+
+    assert img.available is False
+    img.async_write_ha_state.assert_called_once()
+    hass.async_add_executor_job.assert_awaited_once()
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+@pytest.mark.asyncio
+async def test_async_image_available_again_when_the_scan_url_changes():
+    coordinator = _coordinator([_letter("L1", image_url="https://example.com/old")])
+    img, hass = _make_image(coordinator, letter_id="L1")
+    img.async_write_ha_state = MagicMock()
+    hass.async_add_executor_job = AsyncMock(side_effect=_http_error(404))
+    await img.async_image()
+
+    coordinator.letters = [_letter("L1", image_url="https://example.com/new")]
+    hass.async_add_executor_job = AsyncMock(return_value=(b"fresh", "image/jpeg"))
+
+    assert img.available is True
+    assert await img.async_image() == b"fresh"
+
+
+@pytest.mark.asyncio
+async def test_async_image_other_http_errors_stay_available_and_retry(caplog):
+    coordinator = _coordinator([_letter("L1", image_url="https://example.com/img")])
+    img, hass = _make_image(coordinator, letter_id="L1")
+    hass.async_add_executor_job = AsyncMock(side_effect=_http_error(500))
+
+    assert await img.async_image() is None
+    assert await img.async_image() is None
+
+    assert img.available is True
+    assert hass.async_add_executor_job.await_count == 2
+    assert "Could not fetch PostNL letter image" in caplog.text
 
 
 @pytest.mark.asyncio

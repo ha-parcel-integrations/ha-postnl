@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
+from requests import HTTPError
 
 from . import PostNLConfigEntry
 from .const import DOMAIN
@@ -127,6 +128,7 @@ class PostNLLetterImage(CoordinatorEntity[PostNLCoordinator], ImageEntity):
         self._image_url: str | None = (self._letter() or {}).get("image_url")
         self._cached_url: str | None = None
         self._cached_bytes: bytes | None = None
+        self._expired_url: str | None = None
         self._apply_title()
 
     def _letter(self) -> dict | None:
@@ -143,7 +145,13 @@ class PostNLLetterImage(CoordinatorEntity[PostNLCoordinator], ImageEntity):
     @property
     def available(self) -> bool:
         """Return whether the entity is available."""
-        return super().available and self._letter() is not None
+        letter = self._letter()
+        return (
+            super().available
+            and letter is not None
+            # PostNL drops the scan before the letter leaves the list.
+            and letter.get("image_url") != self._expired_url
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -180,6 +188,9 @@ class PostNLLetterImage(CoordinatorEntity[PostNLCoordinator], ImageEntity):
         if self._cached_bytes is not None and self._cached_url == url:
             return self._cached_bytes
 
+        if url == self._expired_url:
+            return None
+
         try:
             # A client can request this photo at any point between polls, not
             # just right after one — the bearer token baked into jouw_api can
@@ -200,6 +211,17 @@ class PostNLLetterImage(CoordinatorEntity[PostNLCoordinator], ImageEntity):
             # CancelledError/TimeoutError/ImageContentTypeError. A hard auth
             # failure here is silently deferred to the next poll, which is the
             # one place still allowed to escalate it into reauth.
+            if (
+                isinstance(err, HTTPError)
+                and err.response is not None
+                and err.response.status_code == 404
+            ):
+                _LOGGER.debug(
+                    "PostNL no longer has the image of letter %s", self._letter_id
+                )
+                self._expired_url = url
+                self.async_write_ha_state()
+                return None
             _LOGGER.warning(
                 "Could not fetch PostNL letter image %s: %s", self._letter_id, err
             )
