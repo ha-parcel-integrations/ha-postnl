@@ -23,6 +23,7 @@ TO_REDACT = {
     "barcode",
     "key",
     "name",
+    "sender_company",
     "receiver",
     "contents",
     "receiver_title",

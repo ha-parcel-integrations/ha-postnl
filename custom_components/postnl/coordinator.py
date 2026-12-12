@@ -617,6 +617,9 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 history = await self.hass.async_add_executor_job(
                     self._delivered_history, shipment
                 )
+                # No T&T call here, so the shop's company name can only come
+                # from the last active transform of the same parcel.
+                active = self._parcel_cache.get(shipment.get("barcode") or "")
                 return normalize_parcel(
                     {
                         "key": shipment.get("key"),
@@ -627,6 +630,9 @@ class PostNLCoordinator(DataUpdateCoordinator):
                         "receiver_title": receiver_title,
                         "receiver": receiver_title,
                         "source_display_name": source_display_name,
+                        "sender_company": (
+                            (active or {}).get("raw", {}).get("sender_company")
+                        ),
                         "status_message": "Pakket is bezorgd",
                         "delivered": shipment.get("delivered"),
                         "delivery_date": shipment.get("deliveredTimeStamp"),
@@ -681,6 +687,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
             status_message = "Unknown"
             planned_date = planned_from = planned_to = expected_datetime = None
             recipient_name: str | None = None
+            sender_company: str | None = None
             native_dimensions: dict | None = None
             history = None
             observations: list[dict] = []
@@ -714,6 +721,12 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 recipient_name = (
                     colli.get("recipient", {}).get("names", {}).get("personName")
                 )
+                # The shop as the PostNL app shows it; ``normalize_parcel``
+                # uses it when the GraphQL title is a placeholder like "0".
+                sender_company = (
+                    ((colli.get("sender") or {}).get("names") or {}).get("companyName")
+                    or ""
+                ).strip() or None
                 native_dimensions = (colli.get("details") or {}).get("dimensions")
                 # The active T&T call already carries the observation list —
                 # extracted unconditionally so map_parcel_status can prefer
@@ -745,6 +758,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
                     # doesn't have it yet (first poll after registration).
                     "receiver": recipient_name or receiver_title,
                     "source_display_name": source_display_name,
+                    "sender_company": sender_company,
                     "status_message": status_message,
                     # Feeds map_parcel_status's observationCode-first status
                     # derivation (parcels.py); empty when there's no colli.
