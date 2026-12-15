@@ -1019,28 +1019,80 @@ async def test_transform_shipment_sender_from_company_when_title_is_placeholder(
     assert parcel["raw"]["name"] == "0"
 
 
-async def test_transform_shipment_delivered_keeps_company_from_active_poll(hass):
+async def test_transform_shipment_delivered_placeholder_after_restart(hass):
+    """Restart case: delivered, placeholder title, empty caches -> one T&T call."""
     coordinator = _make_coordinator(hass)
     coordinator.jouw_api.track_and_trace = MagicMock(
         return_value=_placeholder_title_tt()
     )
-    await coordinator.transform_shipment(_placeholder_title_shipment(delivered=False))
     parcel = await coordinator.transform_shipment(
         _placeholder_title_shipment(delivered=True)
     )
     assert parcel["delivered"] is True
     assert parcel["sender"] == "Shop Two"
-    # The delivered path itself makes no T&T call (history option is off).
-    assert coordinator.jouw_api.track_and_trace.call_count == 1
+    assert parcel["raw"]["sender_company"] == "Shop Two"
+    # Cached per barcode: the next poll makes no second call.
+    again = await coordinator.transform_shipment(
+        _placeholder_title_shipment(delivered=True)
+    )
+    assert again["sender"] == "Shop Two"
+    coordinator.jouw_api.track_and_trace.assert_called_once_with("K-PLACEHOLDER")
 
 
-async def test_transform_shipment_delivered_placeholder_without_active_poll(hass):
+async def test_transform_shipment_delivered_normal_title_makes_no_call(hass):
     coordinator = _make_coordinator(hass)
+    shipment = {**_placeholder_title_shipment(delivered=True), "title": "Brand"}
+    parcel = await coordinator.transform_shipment(shipment)
+    assert parcel["sender"] == "Brand"
+    assert parcel["raw"]["sender_company"] is None
+    coordinator.jouw_api.track_and_trace.assert_not_called()
+
+
+async def test_transform_shipment_delivered_placeholder_reuses_history_call(hass):
+    """History option on: the company name comes from the history call."""
+    coordinator = _make_history_coordinator(hass, include_history=True)
+    coordinator.jouw_api.track_and_trace = MagicMock(
+        return_value=_placeholder_title_tt()
+    )
     parcel = await coordinator.transform_shipment(
         _placeholder_title_shipment(delivered=True)
     )
-    assert parcel["sender"] == "0"
-    assert parcel["raw"]["sender_company"] is None
+    assert parcel["sender"] == "Shop Two"
+    coordinator.jouw_api.track_and_trace.assert_called_once_with("K-PLACEHOLDER")
+
+
+async def test_transform_shipment_delivered_sender_failure_not_cached(hass):
+    """A failed sender fetch keeps the placeholder and is retried next poll."""
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace = MagicMock(
+        side_effect=[
+            requests.exceptions.ConnectionError("boom"),
+            _placeholder_title_tt(),
+        ]
+    )
+    first = await coordinator.transform_shipment(
+        _placeholder_title_shipment(delivered=True)
+    )
+    assert first["sender"] == "0"
+    assert first["raw"]["sender_company"] is None
+    second = await coordinator.transform_shipment(
+        _placeholder_title_shipment(delivered=True)
+    )
+    assert second["sender"] == "Shop Two"
+    assert coordinator.jouw_api.track_and_trace.call_count == 2
+
+
+async def test_transform_shipment_delivered_placeholder_without_company(hass):
+    """No company name in T&T either: the placeholder stays, and is cached."""
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace = MagicMock(return_value={"colli": {}})
+    for _ in range(2):
+        parcel = await coordinator.transform_shipment(
+            _placeholder_title_shipment(delivered=True)
+        )
+        assert parcel["sender"] == "0"
+        assert parcel["raw"]["sender_company"] is None
+    coordinator.jouw_api.track_and_trace.assert_called_once()
 
 
 async def test_transform_shipment_tolerates_null_status_phase(hass):
