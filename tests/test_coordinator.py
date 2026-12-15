@@ -1082,10 +1082,11 @@ async def test_transform_shipment_delivered_sender_failure_not_cached(hass):
     assert coordinator.jouw_api.track_and_trace.call_count == 2
 
 
-async def test_transform_shipment_delivered_placeholder_without_company(hass):
+@pytest.mark.parametrize("colli", [{}, {"AAAA2222222222": None}])
+async def test_transform_shipment_delivered_placeholder_without_company(hass, colli):
     """No company name in T&T either: the placeholder stays, and is cached."""
     coordinator = _make_coordinator(hass)
-    coordinator.jouw_api.track_and_trace = MagicMock(return_value={"colli": {}})
+    coordinator.jouw_api.track_and_trace = MagicMock(return_value={"colli": colli})
     for _ in range(2):
         parcel = await coordinator.transform_shipment(
             _placeholder_title_shipment(delivered=True)

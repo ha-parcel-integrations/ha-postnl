@@ -135,10 +135,11 @@ def _next_update_interval(now: datetime, tier_minutes: int, entry_id: str) -> ti
     return candidate - now
 
 
-def _company_name(colli: dict) -> str | None:
+def _company_name(colli: dict | None) -> str | None:
     """Return the T&T ``sender.names.companyName`` of a colli, or ``None``."""
     return (
-        ((colli.get("sender") or {}).get("names") or {}).get("companyName") or ""
+        (((colli or {}).get("sender") or {}).get("names") or {}).get("companyName")
+        or ""
     ).strip() or None
 
 
