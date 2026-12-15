@@ -327,6 +327,48 @@ def test_normalize_parcel_sender_falls_back_to_source_display_name():
     assert parcel["sender"] == "Bol.com"
 
 
+def test_normalize_parcel_sender_replaces_placeholder_title_with_company():
+    # A shop that registers only a company name leaves the person name "0";
+    # the GraphQL title then shows "0", the PostNL app shows the company.
+    parcel = normalize_parcel(
+        {
+            "barcode": "AAAA2222222222",
+            "name": "0",
+            "sender_company": "Shop Two",
+            "delivered": False,
+            "status_message": "Pakket is onderweg",
+        }
+    )
+    assert parcel["sender"] == "Shop Two"
+    assert parcel["raw"]["name"] == "0"
+
+
+def test_normalize_parcel_sender_keeps_real_title_over_company():
+    parcel = normalize_parcel(
+        {
+            "barcode": "AAAA2222222222",
+            "name": "Shop One",
+            "sender_company": "Shop One Logistics B.V.",
+            "delivered": False,
+            "status_message": "Pakket is onderweg",
+        }
+    )
+    assert parcel["sender"] == "Shop One"
+
+
+def test_normalize_parcel_sender_keeps_placeholder_title_without_company():
+    parcel = normalize_parcel(
+        {
+            "barcode": "AAAA2222222222",
+            "name": "0",
+            "source_display_name": "Account Owner A",
+            "delivered": False,
+            "status_message": "Pakket is onderweg",
+        }
+    )
+    assert parcel["sender"] == "0"
+
+
 def test_normalize_parcel_pickup_detected_for_service_point():
     parcel = normalize_parcel(
         {
@@ -938,6 +980,120 @@ async def test_transform_shipment_sender_ignores_shared_visibility_name(hass):
     assert parcel["sender"] == "Shop One"
     assert parcel["raw"]["name"] == "Shop One"
     assert parcel["raw"]["source_display_name"] == "Account Owner A"
+
+
+def _placeholder_title_tt() -> dict:
+    return {
+        "colli": {
+            "AAAA2222222222": {
+                "statusPhase": {"message": "Pakket is ontvangen door PostNL"},
+                "sender": {"names": {"companyName": " Shop Two ", "personName": "0"}},
+            }
+        }
+    }
+
+
+def _placeholder_title_shipment(*, delivered: bool) -> dict:
+    return {
+        "key": "K-PLACEHOLDER",
+        "barcode": "AAAA2222222222",
+        "title": "0",
+        "receiverTitle": "Account Owner A",
+        "deliveredTimeStamp": "2026-06-15T14:00:00Z" if delivered else None,
+        "delivered": delivered,
+    }
+
+
+async def test_transform_shipment_sender_from_company_when_title_is_placeholder(
+    hass,
+):
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace = MagicMock(
+        return_value=_placeholder_title_tt()
+    )
+    parcel = await coordinator.transform_shipment(
+        _placeholder_title_shipment(delivered=False)
+    )
+    assert parcel["sender"] == "Shop Two"
+    assert parcel["raw"]["sender_company"] == "Shop Two"
+    assert parcel["raw"]["name"] == "0"
+
+
+async def test_transform_shipment_delivered_placeholder_after_restart(hass):
+    """Restart case: delivered, placeholder title, empty caches -> one T&T call."""
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace = MagicMock(
+        return_value=_placeholder_title_tt()
+    )
+    parcel = await coordinator.transform_shipment(
+        _placeholder_title_shipment(delivered=True)
+    )
+    assert parcel["delivered"] is True
+    assert parcel["sender"] == "Shop Two"
+    assert parcel["raw"]["sender_company"] == "Shop Two"
+    # Cached per barcode: the next poll makes no second call.
+    again = await coordinator.transform_shipment(
+        _placeholder_title_shipment(delivered=True)
+    )
+    assert again["sender"] == "Shop Two"
+    coordinator.jouw_api.track_and_trace.assert_called_once_with("K-PLACEHOLDER")
+
+
+async def test_transform_shipment_delivered_normal_title_makes_no_call(hass):
+    coordinator = _make_coordinator(hass)
+    shipment = {**_placeholder_title_shipment(delivered=True), "title": "Brand"}
+    parcel = await coordinator.transform_shipment(shipment)
+    assert parcel["sender"] == "Brand"
+    assert parcel["raw"]["sender_company"] is None
+    coordinator.jouw_api.track_and_trace.assert_not_called()
+
+
+async def test_transform_shipment_delivered_placeholder_reuses_history_call(hass):
+    """History option on: the company name comes from the history call."""
+    coordinator = _make_history_coordinator(hass, include_history=True)
+    coordinator.jouw_api.track_and_trace = MagicMock(
+        return_value=_placeholder_title_tt()
+    )
+    parcel = await coordinator.transform_shipment(
+        _placeholder_title_shipment(delivered=True)
+    )
+    assert parcel["sender"] == "Shop Two"
+    coordinator.jouw_api.track_and_trace.assert_called_once_with("K-PLACEHOLDER")
+
+
+async def test_transform_shipment_delivered_sender_failure_not_cached(hass):
+    """A failed sender fetch keeps the placeholder and is retried next poll."""
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace = MagicMock(
+        side_effect=[
+            requests.exceptions.ConnectionError("boom"),
+            _placeholder_title_tt(),
+        ]
+    )
+    first = await coordinator.transform_shipment(
+        _placeholder_title_shipment(delivered=True)
+    )
+    assert first["sender"] == "0"
+    assert first["raw"]["sender_company"] is None
+    second = await coordinator.transform_shipment(
+        _placeholder_title_shipment(delivered=True)
+    )
+    assert second["sender"] == "Shop Two"
+    assert coordinator.jouw_api.track_and_trace.call_count == 2
+
+
+@pytest.mark.parametrize("colli", [{}, {"AAAA2222222222": None}])
+async def test_transform_shipment_delivered_placeholder_without_company(hass, colli):
+    """No company name in T&T either: the placeholder stays, and is cached."""
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace = MagicMock(return_value={"colli": colli})
+    for _ in range(2):
+        parcel = await coordinator.transform_shipment(
+            _placeholder_title_shipment(delivered=True)
+        )
+        assert parcel["sender"] == "0"
+        assert parcel["raw"]["sender_company"] is None
+    coordinator.jouw_api.track_and_trace.assert_called_once()
 
 
 async def test_transform_shipment_tolerates_null_status_phase(hass):

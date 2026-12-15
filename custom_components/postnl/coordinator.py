@@ -135,6 +135,14 @@ def _next_update_interval(now: datetime, tier_minutes: int, entry_id: str) -> ti
     return candidate - now
 
 
+def _company_name(colli: dict | None) -> str | None:
+    """Return the T&T ``sender.names.companyName`` of a colli, or ``None``."""
+    return (
+        (((colli or {}).get("sender") or {}).get("names") or {}).get("companyName")
+        or ""
+    ).strip() or None
+
+
 class PostNLCoordinator(DataUpdateCoordinator):
     """Coordinator for the postnl integration."""
 
@@ -193,6 +201,10 @@ class PostNLCoordinator(DataUpdateCoordinator):
         # parcel's history never changes, so the extra T&T call is made at
         # most once per barcode instead of on every poll.
         self._delivered_history_cache: dict[str, list[dict] | None] = {}
+        # barcode -> ``sender.names.companyName`` for *delivered* parcels whose
+        # GraphQL title is a placeholder such as "0". Fetched at most once per
+        # barcode, like the history above.
+        self._delivered_sender_cache: dict[str, str | None] = {}
         # Cached device id for this account, attached to every fired event so
         # device-trigger automations can filter to a specific PostNL account.
         # ``None`` until the device exists (i.e. the sensors are set up).
@@ -323,6 +335,11 @@ class PostNLCoordinator(DataUpdateCoordinator):
             self._delivered_history_cache = {
                 k: v
                 for k, v in self._delivered_history_cache.items()
+                if k in current_barcodes
+            }
+            self._delivered_sender_cache = {
+                k: v
+                for k, v in self._delivered_sender_cache.items()
                 if k in current_barcodes
             }
 
@@ -585,7 +602,42 @@ class PostNLCoordinator(DataUpdateCoordinator):
         history = build_history(_extract_observations(colli)) if colli else None
         if barcode:
             self._delivered_history_cache[barcode] = history
+            # Same call, so the shop name costs nothing extra here.
+            self._delivered_sender_cache[barcode] = _company_name(colli)
         return history
+
+    def _delivered_sender_company(self, shipment) -> str | None:
+        """Fetch the shop's company name for a delivered placeholder parcel.
+
+        Only called when the GraphQL title has no letter (PostNL sends "0"
+        when a shop registers the parcel with a company name only). Delivered
+        parcels skip the Track & Trace call, so without this the placeholder
+        would stay the sender after a restart, or for a parcel first seen as
+        delivered. The result is cached per barcode: one call per placeholder
+        parcel, ever. With the history option on, ``_delivered_history``
+        already fills the cache from its own call. A failure is non-fatal and
+        not cached, so the next poll retries.
+        """
+        barcode = shipment.get("barcode")
+        if barcode and barcode in self._delivered_sender_cache:
+            return self._delivered_sender_cache[barcode]
+        jouw_api = self.jouw_api
+        if jouw_api is None:
+            return None
+        try:
+            details = jouw_api.track_and_trace(shipment["key"])
+        except requests.exceptions.RequestException as exception:
+            _LOGGER.warning(
+                "Sender fetch failed for delivered shipment %s: %s",
+                shipment.get("key"),
+                exception,
+            )
+            return None
+        colli = details.get("colli", {}).get(barcode, {}) if barcode else {}
+        company = _company_name(colli)
+        if barcode:
+            self._delivered_sender_cache[barcode] = company
+        return company
 
     async def transform_shipment(self, shipment) -> dict:
         """Transform a raw shipment into the canonical parcel shape."""
@@ -617,6 +669,14 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 history = await self.hass.async_add_executor_job(
                     self._delivered_history, shipment
                 )
+                # A title without a letter is a placeholder ("0"): get the
+                # shop's company name, once per barcode (see
+                # ``_delivered_sender_company``). A normal title costs nothing.
+                company = None
+                if not (title and any(char.isalpha() for char in title)):
+                    company = await self.hass.async_add_executor_job(
+                        self._delivered_sender_company, shipment
+                    )
                 return normalize_parcel(
                     {
                         "key": shipment.get("key"),
@@ -627,6 +687,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
                         "receiver_title": receiver_title,
                         "receiver": receiver_title,
                         "source_display_name": source_display_name,
+                        "sender_company": company,
                         "status_message": "Pakket is bezorgd",
                         "delivered": shipment.get("delivered"),
                         "delivery_date": shipment.get("deliveredTimeStamp"),
@@ -681,6 +742,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
             status_message = "Unknown"
             planned_date = planned_from = planned_to = expected_datetime = None
             recipient_name: str | None = None
+            sender_company: str | None = None
             native_dimensions: dict | None = None
             history = None
             observations: list[dict] = []
@@ -714,6 +776,9 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 recipient_name = (
                     colli.get("recipient", {}).get("names", {}).get("personName")
                 )
+                # The shop as the PostNL app shows it; ``normalize_parcel``
+                # uses it when the GraphQL title is a placeholder like "0".
+                sender_company = _company_name(colli)
                 native_dimensions = (colli.get("details") or {}).get("dimensions")
                 # The active T&T call already carries the observation list —
                 # extracted unconditionally so map_parcel_status can prefer
@@ -745,6 +810,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
                     # doesn't have it yet (first poll after registration).
                     "receiver": recipient_name or receiver_title,
                     "source_display_name": source_display_name,
+                    "sender_company": sender_company,
                     "status_message": status_message,
                     # Feeds map_parcel_status's observationCode-first status
                     # derivation (parcels.py); empty when there's no colli.

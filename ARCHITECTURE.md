@@ -302,9 +302,17 @@ extra T&T call via `_delivered_history`. It is **non-fatal** — a
 once per parcel ever. Failures are deliberately **not** cached, so the next poll
 retries.
 
+**A delivered parcel with a placeholder sender makes that call too.** When the
+GraphQL `title` has no letter (PostNL sends `"0"` for a shop registered with only
+a company name), `_delivered_sender_company` reads `sender.names.companyName`
+from T&T, under the same rules: non-fatal, cached per barcode, failures not
+cached. With the history option on, `_delivered_history` fills that cache from
+its own call. A normal title makes no call.
+
 `receiver`, `weight` and `dimensions` come from native grams and millimetres,
 converted to canonical kg and cm with the long edge as `length`. Delivered
-parcels skip T&T, so all three are `None` for them.
+parcels don't read them from T&T, so weight and dimensions are `None` there and
+`receiver` is the GraphQL `receiverTitle`.
 
 ## Events and surfaces
 
