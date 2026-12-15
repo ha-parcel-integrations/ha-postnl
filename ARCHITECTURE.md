@@ -60,8 +60,7 @@ All three carry the same bearer token minted by `auth.py`.
 GraphQL inbox is account-scoped, not domain-scoped (`.be` returns a
 byte-identical list), and MyMail on `.be` returns HTTP 400 because letters are an
 NL-only feature. A NL/BE dropdown would therefore be a no-op for parcels and
-would break letters — **do not add one.** Belgian accounts are already covered;
-the real Belgium gap is bpost.
+would break letters — **do not add one.** Belgian accounts are already covered.
 
 ### Why `requests` and not aiohttp
 
@@ -327,7 +326,7 @@ not-yet-delivered new barcodes. `delivery_time_changed` fires only on a non-null
 **Outgoing events** (`postnl_outgoing_parcel_status_changed` /
 `_outgoing_parcel_delivered`) run over the **full `data['sender']`** list. Own
 shipments *and* returns both land in `senderShipments`, so returns are covered
-for free — no `isReturn` filtering as in DHL. `delivered` wins the terminal hop,
+for free — no `isReturn` filtering needed. `delivered` wins the terminal hop,
 and there is **no** outgoing `registered` or `delivery_time_changed`. State lives
 in `_known_outgoing_state`.
 

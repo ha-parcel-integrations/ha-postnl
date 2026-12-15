@@ -72,7 +72,7 @@ chain — part of the poll cycle, not an exception.)
 **`jouw.postnl.nl` is the universal backend — never route to `.be`.** The GraphQL
 inbox is account-scoped (`.be` returns a byte-identical list); MyMail on `.be`
 returns HTTP 400. A NL/BE dropdown is a no-op for parcels and breaks letters —
-**do not add one.** The real Belgium gap is bpost.
+**do not add one.**
 
 **Every `requests` call needs its explicit timeout** — `(10, 60)` on
 `jouw_api`, `(10, 30)` on `login_api` — and every call to `login.postnl.nl`

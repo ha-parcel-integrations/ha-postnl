@@ -575,7 +575,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
         The active path gets observations from the Track & Trace call it
         already makes, but delivered parcels normally skip that call. When the
         history option is on we make the extra call here so delivered parcels
-        get parity with DHL / DPD. A delivered parcel's history never changes,
+        have history too. A delivered parcel's history never changes,
         so a successful fetch is cached per barcode — one call per parcel
         ever, not one per poll. A failure is non-fatal — history is a
         nice-to-have, so we log and fall back to ``None`` (uncached, so the

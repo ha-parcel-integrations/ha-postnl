@@ -585,7 +585,7 @@ def _sender(parcel: dict) -> str | None:
 def normalize_parcel(parcel: dict, *, history: list[dict] | None = None) -> dict:
     """Wrap a transformed PostNL parcel in the canonical carrier-agnostic shape.
 
-    Top-level keys mirror DHL / DPD / parcel-aggregator. The original
+    Top-level keys follow the suite's parcel contract. The original
     transformed PostNL payload (GraphQL + Track & Trace fields like
     ``status_message``, ``delivery_address_type``, ``planned_date``,
     ``expected_datetime`` and the native ``dimensions`` dict in g + mm)

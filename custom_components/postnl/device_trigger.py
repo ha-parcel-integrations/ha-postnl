@@ -20,7 +20,7 @@ import voluptuous as vol
 from .const import DOMAIN
 
 # Device-trigger type -> bus event fired by the coordinator. The first three
-# mirror DHL and DPD; ``letter_announced`` is PostNL-specific (mailbox post).
+# are suite-wide; ``letter_announced`` is PostNL-specific (mailbox post).
 TRIGGER_EVENTS = {
     "parcel_registered": f"{DOMAIN}_parcel_registered",
     "parcel_status_changed": f"{DOMAIN}_parcel_status_changed",
