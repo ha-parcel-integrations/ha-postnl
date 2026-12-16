@@ -3,11 +3,31 @@
   "config": {
     "step": {
       "user": {
+        "title": "Ajouter PostNL",
+        "description": "Connectez-vous avec un compte PostNL, ou suivez des colis par numéro de suivi sans compte.",
+        "menu_options": {
+          "account": "Compte",
+          "tracking": "Numéros de suivi"
+        }
+      },
+      "account": {
         "title": "PostNL",
         "description": "Saisissez les identifiants de votre compte PostNL.",
         "data": {
           "username": "Adresse e-mail",
           "password": "Mot de passe"
+        }
+      },
+      "tracking": {
+        "title": "Numéros de suivi PostNL",
+        "description": "PostNL recherche un numéro de suivi avec l'adresse de livraison. Saisissez ce code postal ; ajoutez une entrée par code postal où vous recevez des colis. Les numéros s'ajoutent ensuite avec l'action postnl.track_parcel, la carte colis ou les options de cette entrée.",
+        "data": {
+          "postal_code": "Code postal",
+          "country": "Pays"
+        },
+        "data_description": {
+          "postal_code": "Le code postal de livraison, p. ex. 2000 ou 1234 AB.",
+          "country": "Le pays de livraison."
         }
       },
       "delivered": {
@@ -34,10 +54,11 @@
       "invalid_auth": "E-mail ou mot de passe invalide.",
       "login_failed": "PostNL n'a pas pu finaliser la connexion. C'est généralement temporaire — réessayez dans quelques minutes.",
       "consent_required": "PostNL vous demande d'accepter de nouvelles conditions avant que cette intégration puisse se connecter. Connectez-vous sur postnl.nl dans une fenêtre de navigation privée, acceptez les autorisations supplémentaires demandées, puis réessayez.",
-      "cannot_connect": "Impossible de joindre PostNL. Vérifiez votre connexion réseau."
+      "cannot_connect": "Impossible de joindre PostNL. Vérifiez votre connexion réseau.",
+      "invalid_postal_code": "Ce code postal n'est pas valide pour le pays choisi."
     },
     "abort": {
-      "already_configured": "Ce compte PostNL est déjà configuré.",
+      "already_configured": "Ce compte PostNL ou ce code postal est déjà configuré.",
       "reauth_successful": "Réauthentification réussie.",
       "unique_id_mismatch": "Réauthentifiez-vous avec le même compte PostNL que celui utilisé lors de la configuration de cette intégration."
     }
@@ -67,8 +88,36 @@
               "include_history": "Ajoute un attribut d'historique par colis listant chaque mise à jour de statut (horodatage, statut, texte d'origine). Désactivé par défaut."
             }
           }
+        },
+        "menu_options": {
+          "parcels": "Numéros suivis",
+          "settings": "Paramètres"
+        }
+      },
+      "parcels": {
+        "title": "Numéros suivis",
+        "description": "Un numéro de suivi par ligne. Les nouveaux numéros sont vérifiés auprès de PostNL pour le code postal de cette entrée.",
+        "data": {
+          "tracking_codes": "Numéros de suivi"
+        }
+      },
+      "settings": {
+        "title": "Paramètres",
+        "data": {
+          "delivered_filter_type": "Filtrer par",
+          "delivered_filter_amount": "Quantité",
+          "include_history": "Inclure l'historique des statuts"
+        },
+        "data_description": {
+          "delivered_filter_type": "Afficher les colis livrés des X derniers jours, ou se limiter aux X plus récents.",
+          "delivered_filter_amount": "Nombre de jours ou de colis à afficher.",
+          "include_history": "Ajoute un attribut d'historique par colis listant chaque mise à jour de statut (horodatage, statut, texte d'origine). Désactivé par défaut."
         }
       }
+    },
+    "error": {
+      "tracking_code_not_found": "PostNL ne connaît pas {tracking_code} pour ce code postal. Vérifiez le numéro et le code postal.",
+      "cannot_connect": "Impossible de joindre PostNL. Vérifiez votre réseau."
     }
   },
   "selector": {
@@ -76,6 +125,12 @@
       "options": {
         "days": "Jours",
         "parcels": "Nombre de colis"
+      }
+    },
+    "country": {
+      "options": {
+        "be": "Belgique",
+        "nl": "Pays-Bas"
       }
     }
   },
@@ -147,6 +202,42 @@
     }
   },
   "services": {
+    "track_parcel": {
+      "name": "Suivre un colis",
+      "description": "Commencer à suivre un numéro de suivi PostNL sur une entrée de numéros de suivi. Le numéro est d'abord vérifié auprès de PostNL.",
+      "fields": {
+        "tracking_code": {
+          "name": "Numéro de suivi",
+          "description": "Le numéro de suivi PostNL (code-barres) du colis."
+        },
+        "postal_code": {
+          "name": "Code postal",
+          "description": "Le code postal de l'entrée à laquelle l'ajouter. Requis s'il y en a plusieurs."
+        },
+        "country": {
+          "name": "Pays",
+          "description": "Pays de cette entrée (BE ou NL). Seulement pour distinguer les entrées."
+        },
+        "contents": {
+          "name": "Contenu",
+          "description": "Ce que contient le colis, avec vos propres mots."
+        }
+      }
+    },
+    "untrack_parcel": {
+      "name": "Ne plus suivre un colis",
+      "description": "Arrêter de suivre un numéro ajouté avec Suivre un colis.",
+      "fields": {
+        "tracking_code": {
+          "name": "Numéro de suivi",
+          "description": "Le numéro de suivi à ne plus suivre."
+        },
+        "postal_code": {
+          "name": "Code postal",
+          "description": "Le retirer seulement de l'entrée pour ce code postal."
+        }
+      }
+    },
     "update_contents": {
       "name": "Mettre à jour le contenu du colis",
       "description": "Définissez ce que contient un colis, avec vos propres mots, pour un numéro de suivi. Un texte vide efface le contenu.",
@@ -169,6 +260,30 @@
   "exceptions": {
     "update_contents_entry_required": {
       "message": "Aucun compte ne connaît ce code. Choisissez le compte pour lequel l'enregistrer."
+    },
+    "tracking_hub_required": {
+      "message": "Il n'y a pas d'entrée de numéros de suivi PostNL. Ajoutez-en une d'abord."
+    },
+    "no_hub_for_postal_code": {
+      "message": "Il n'y a pas d'entrée de numéros de suivi PostNL pour le code postal {postal_code}."
+    },
+    "no_hub_for_country": {
+      "message": "Il n'y a pas d'entrée de numéros de suivi PostNL pour le pays {country}."
+    },
+    "postal_code_required": {
+      "message": "Il y a plusieurs entrées de numéros de suivi PostNL. Indiquez postal_code pour en choisir une."
+    },
+    "hub_not_loaded": {
+      "message": "Cette entrée de numéros de suivi PostNL n'est pas chargée."
+    },
+    "tracking_code_required": {
+      "message": "Un numéro de suivi est requis."
+    },
+    "tracking_code_not_found": {
+      "message": "PostNL ne connaît pas le numéro {tracking_code} pour le code postal {postal_code} ({country}). Vérifiez le numéro et le code postal."
+    },
+    "cannot_connect": {
+      "message": "Impossible de joindre PostNL pour vérifier le numéro. Réessayez plus tard."
     }
   }
 }

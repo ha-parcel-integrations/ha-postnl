@@ -74,10 +74,30 @@ inbox is account-scoped (`.be` returns a byte-identical list); MyMail on `.be`
 returns HTTP 400. A NL/BE dropdown is a no-op for parcels and breaks letters —
 **do not add one.**
 
+**The tracking hub's country is not the forbidden NL/BE dropdown** — it is part
+of the public lookup itself, and the call still goes to `jouw.postnl.nl`. Only
+the hub's device *link* follows the country, and that is decided in
+`hub_userinfo`, never in the shared `build_device_info`: an account always links
+to `jouw.postnl.nl`. An entry without `data["source"]` is an account: never
+migrate or rewrite account entries to add one. `track_parcel` validates against
+PostNL before storing (a deliberate divergence from the tracking-only siblings —
+the lookup needs the postcode anyway), and **re-reads the code list after that
+`await`** before writing it: a copy taken before the lookup let two quick calls
+drop a code. `track_parcel` and `untrack_parcel` ignore a `postal_code` that is
+no BE/NL postcode (the parcel card sends an account's e-mail slug there).
+Removing a code — `untrack_parcel` or the hub options — clears its contents.
+Hubs use a plain `OptionsFlow` + update listener; the account keeps
+`OptionsFlowWithReload` and no listener. A hub's `unknown` placeholder (a code
+with no answer yet) fires no events, **nor does its first real answer** — after
+a restart that is often a long-delivered parcel; don't let it hop to
+`_delivered`.
+
 **Every `requests` call needs its explicit timeout** — `(10, 60)` on
-`jouw_api`, `(10, 30)` on `login_api` — and every call to `login.postnl.nl`
+`jouw_api`, `(10, 30)` on `login_api` and `tracking_api` — and every call to `login.postnl.nl`
 needs the browser `USER_AGENT` from `const.py`, shared with `auth.py`'s login
-flow. `requests` has no session-level default and a hang would block an executor
+flow. The anonymous `tracking_api` sends Home Assistant's own User-Agent:
+`jouw.postnl.nl` answers it exactly as it answers a browser, so **don't** give
+it the browser one. `requests` has no session-level default and a hang would block an executor
 thread, and the whole refresh, forever; on `login_api.userinfo()`, which runs
 inside `async_setup_entry`, it hung setup itself (#50).
 
