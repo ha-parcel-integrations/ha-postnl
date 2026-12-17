@@ -108,7 +108,9 @@ would otherwise leak every poll.
 **Letter image URLs require auth** — `PostNLLetterImage` fetches bytes
 server-side and serves them via HA's authenticated image proxy. **Do not switch
 to a redirect scheme.** MyMail's app-identification headers need bumping when
-PostNL ships a new app version.
+PostNL ships a new app version. Setup prunes `letter_image` entities of letters
+that left while HA was down (#62) — **only** after a successful, non-empty
+letters fetch; don't drop either guard.
 
 **`map_parcel_status` prefers `observationCode` over the Dutch free text** —
 `delivered` short-circuits, then `derive_observation_status` runs on **every**

@@ -62,6 +62,20 @@ async def async_setup_entry(
         }
 
     initial_ids = _current_ids()
+
+    # A letter PostNL dropped while HA was down never reaches known_ids, so
+    # _sync_letters can't remove it. Only prune against a list that was really
+    # fetched: an empty or failed fetch would wipe every letter.
+    if initial_ids and coordinator.letters_fetched:
+        registry = er.async_get(hass)
+        for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if (
+                reg_entry.domain == "image"
+                and reg_entry.unique_id.startswith(unique_prefix)
+                and reg_entry.unique_id.removeprefix(unique_prefix) not in initial_ids
+            ):
+                registry.async_remove(reg_entry.entity_id)
+
     if initial_ids:
         async_add_entities(
             PostNLLetterImage(hass, coordinator, entry, userinfo, letter_id)

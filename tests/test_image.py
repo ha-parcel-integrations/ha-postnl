@@ -10,9 +10,12 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
+from homeassistant.helpers import entity_registry as er
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 import requests
 
+from custom_components.postnl.const import DOMAIN
 from custom_components.postnl.image import PostNLLetterImage, async_setup_entry
 
 from .payloads import letter_sample
@@ -334,3 +337,55 @@ async def test_async_setup_entry_listener_adds_new_and_removes_stale(hass):
 
     new_ids = {e._letter_id for e in added[initial_count:]}
     assert new_ids == {"L2"}
+
+
+def _registered_letter_images(hass, letter_ids, *, fetched=True, letters=None):
+    config_entry = MockConfigEntry(domain=DOMAIN)
+    config_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    entity_ids = {
+        letter_id: registry.async_get_or_create(
+            "image",
+            DOMAIN,
+            f"abc-123_letter_image_{letter_id}",
+            config_entry=config_entry,
+        ).entity_id
+        for letter_id in letter_ids
+    }
+    coordinator = _coordinator(letters)
+    coordinator.letters_fetched = fetched
+    entry = _entry(coordinator)
+    entry.entry_id = config_entry.entry_id
+    return registry, entity_ids, entry
+
+
+@pytest.mark.asyncio
+async def test_async_setup_entry_removes_letters_dropped_while_ha_was_down(hass):
+    registry, entity_ids, entry = _registered_letter_images(
+        hass, ["L1", "GONE"], letters=[_letter("L1")]
+    )
+
+    await async_setup_entry(hass, entry, lambda gen: list(gen))
+
+    assert registry.async_get(entity_ids["GONE"]) is None
+    assert registry.async_get(entity_ids["L1"]) is not None
+
+
+@pytest.mark.asyncio
+async def test_async_setup_entry_keeps_letters_when_the_fetch_failed(hass):
+    registry, entity_ids, entry = _registered_letter_images(
+        hass, ["L1", "GONE"], fetched=False, letters=[_letter("L1")]
+    )
+
+    await async_setup_entry(hass, entry, lambda gen: list(gen))
+
+    assert registry.async_get(entity_ids["GONE"]) is not None
+
+
+@pytest.mark.asyncio
+async def test_async_setup_entry_keeps_letters_when_the_list_is_empty(hass):
+    registry, entity_ids, entry = _registered_letter_images(hass, ["GONE"], letters=[])
+
+    await async_setup_entry(hass, entry, lambda gen: list(gen))
+
+    assert registry.async_get(entity_ids["GONE"]) is not None

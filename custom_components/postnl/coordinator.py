@@ -222,6 +222,11 @@ class PostNLCoordinator(DataUpdateCoordinator):
         )
 
     @property
+    def letters_fetched(self) -> bool:
+        """Whether a letters fetch has succeeded since setup."""
+        return self._known_letter_ids is not None
+
+    @property
     def current_tier_minutes(self) -> int | None:
         """Tier minutes computed on the last refresh (diagnostics only)."""
         return self._current_tier_minutes

@@ -256,6 +256,12 @@ occasionally need bumping when PostNL ships a new app version, plus an
 `postnl_letter_announced` fires per new letter. `_known_letter_ids` mirrors
 `_known_state` and is reset only after a *successful* letters fetch.
 
+An image entity is removed when its letter leaves the list. A letter that left
+while HA was down was never seen by the running listener, so setup also prunes
+the registry: every `letter_image` entity whose letter id is not in the list,
+but only when a letters fetch succeeded (`letters_fetched`) and the list is not
+empty, so a failed or empty fetch never wipes the letters.
+
 The first refresh running in `__init__.py` is what guarantees
 `coordinator.letters` is populated before `image.py` registers its initial
 entities.

@@ -177,7 +177,7 @@ friendly-name pattern; their entity_ids carry the same account suffix:
 | `PostNL (account) Outgoing parcels` | Number of active outgoing parcels |
 | `PostNL (account) Outgoing delivered parcels` | Recently delivered outgoing parcels (same configurable window) |
 | `PostNL (account) Letters` | Letters announced by PostNL's MyMail service over the last ~2 weeks; `unread` count and `letters` list on attributes |
-| `PostNL (account) Letter <title>` (image entity) | Scanned photo of a single announced letter, fetched with your token and served through Home Assistant. Attributes mirror the sensor's letter dict: `id`, `title`, `date`, `unread` |
+| `PostNL (account) Letter <title>` (image entity) | Scanned photo of a single announced letter, fetched with your token and served through Home Assistant. Attributes mirror the sensor's letter dict: `id`, `title`, `date`, `unread`. Removed once PostNL drops the letter, also when that happened while Home Assistant was down |
 | `PostNL (account) Deliveries` | Read-only calendar of expected deliveries, no extra API calls |
 
 A **`PostNL (account) Deliveries`** calendar entity is also created, showing

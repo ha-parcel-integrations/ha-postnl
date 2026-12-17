@@ -2570,3 +2570,10 @@ def test_a_poll_just_before_an_anchor_does_not_loop():
         interval = _next_update_interval(early, HOT_INTERVAL_MINUTES, "entry-1")
         assert interval is not None
         assert early + interval - timedelta(seconds=1) > anchor
+
+
+def test_letters_fetched_only_after_a_successful_letters_fetch(hass):
+    coordinator = _make_coordinator(hass)
+    assert coordinator.letters_fetched is False
+    coordinator._known_letter_ids = set()
+    assert coordinator.letters_fetched is True
