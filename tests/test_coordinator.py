@@ -1880,6 +1880,12 @@ def test_map_observation_status_on_its_way_2026_12_17():
     assert map_observation_status("S05") == ParcelStatus.IN_TRANSIT
 
 
+def test_map_observation_status_no_status_yet_2026_12_17():
+    """K90 reported as unknown (issue #65): a placeholder, not a milestone."""
+    assert map_observation_status("K90") is None
+    assert "K90" in _OBSERVATION_META_CODES
+
+
 def test_map_observation_status_received_by_postnl_variant_2026_09_18():
     """C02 reported as unknown (issue #23): variant of B01."""
     assert map_observation_status("C02") == ParcelStatus.IN_TRANSIT
