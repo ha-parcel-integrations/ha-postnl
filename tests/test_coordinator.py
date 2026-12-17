@@ -1875,6 +1875,11 @@ def test_map_observation_status_letterbox_parcel_rejected_on_size_2026_11_25():
     assert "R31" in _OBSERVATION_META_CODES
 
 
+def test_map_observation_status_on_its_way_2026_12_17():
+    """S05 reported as unknown (issue #64): the parcel is on its way."""
+    assert map_observation_status("S05") == ParcelStatus.IN_TRANSIT
+
+
 def test_map_observation_status_received_by_postnl_variant_2026_09_18():
     """C02 reported as unknown (issue #23): variant of B01."""
     assert map_observation_status("C02") == ParcelStatus.IN_TRANSIT

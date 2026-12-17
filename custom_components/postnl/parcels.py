@@ -104,6 +104,7 @@ _OBSERVATION_CODE_MAP: dict[str, ParcelStatus] = {
     "J46": ParcelStatus.IN_TRANSIT,  # locker geopend door chauffeur (return collected from a locker)
     "J44": ParcelStatus.IN_TRANSIT,  # overgenomen tijdens route
     "J55": ParcelStatus.IN_TRANSIT,  # verwacht bij PostNL-punt
+    "S05": ParcelStatus.IN_TRANSIT,  # zending is onderweg
     "X01": ParcelStatus.IN_TRANSIT,  # zending is klaar voor verzending naar land van bestemming
     "X02": ParcelStatus.IN_TRANSIT,  # yes! je zending is aangekomen in het land van bestemming
     "X03": ParcelStatus.IN_TRANSIT,  # pakket wordt ingeklaard in het land van bestemming (customs)
