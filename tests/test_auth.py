@@ -396,7 +396,7 @@ async def test_check_and_refresh_token_returns_early_when_another_caller_refresh
     hass.config_entries.async_update_entry.assert_not_called()
 
 
-async def _run_capture_poll(*poll_bodies):
+async def _run_capture_poll(*poll_bodies, username="user"):
     """Drive async_login to step 3 with the given Capture poll bodies.
 
     Every caller here expects step 3 to fail, so the fake session only
@@ -423,7 +423,7 @@ async def _run_capture_poll(*poll_bodies):
         patch("custom_components.postnl.auth.asyncio.sleep", new=AsyncMock()),
         pytest.raises(PostNLAuthError) as excinfo,
     ):
-        await PostNLAuth("user", "pw").async_login()
+        await PostNLAuth(username, "pw").async_login()
 
     return session, excinfo.value
 
@@ -444,6 +444,17 @@ async def test_login_raises_invalid_auth_when_capture_rejects_the_credentials():
 
     assert isinstance(err, PostNLInvalidAuth)
     assert "invalidCredentials" in str(err)
+
+
+@pytest.mark.asyncio
+async def test_login_strips_spaces_around_the_email_address():
+    """Autofill's trailing space made Capture reject valid credentials (#46)."""
+    session, _err = await _run_capture_poll(
+        _capture_error("invalidCredentials"), username=" user@example.com \n"
+    )
+
+    data = session.post.call_args_list[0].kwargs["data"]
+    assert data["signInEmailAddress"] == "user@example.com"
 
 
 @pytest.mark.asyncio

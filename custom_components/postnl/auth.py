@@ -76,7 +76,9 @@ class PostNLAuth:
 
     def __init__(self, username: str, password: str) -> None:
         """Initialize the auth helper."""
-        self._username = username
+        # Autofill and phone keyboards add a trailing space, which Capture
+        # rejects as wrong credentials.
+        self._username = username.strip()
         self._password = password
 
     async def async_login(self) -> dict:
