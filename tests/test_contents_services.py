@@ -77,6 +77,7 @@ def _config_entry(name: str = "user@example.test") -> MockConfigEntry:
                 "access_token": "tok",
                 "refresh_token": "ref",
                 "expires_at": 9_999_999_999,
+                "issuer": "https://login.postnl.nl/",
             },
         },
         options={"delivered_filter_type": "days", "delivered_filter_amount": 7},

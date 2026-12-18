@@ -172,32 +172,54 @@ two callers never spend the same rotating token twice.
 
 **The auth-error split is load-bearing.** Only a definitive credential rejection
 (`PostNLInvalidAuth`) escalates to `ConfigEntryAuthFailed` and reauth. Every
-other `PostNLAuthError` — recaptcha, rate-limit, a changed widget, a network
+other `PostNLAuthError` — a captcha, rate-limit, a changed login page, a network
 blip — becomes a generic `HomeAssistantError` and so a retryable `UpdateFailed`
 or `ConfigEntryNotReady`. This is what stopped the "logged out roughly once a
 day" bug; **do not collapse the two paths.**
 
-**Only Capture's own verdict counts as a credential rejection.** Step 3 of the
-login flow polls `get_result.jsonp`, whose JSONP body carries a `result` object
-with a `statusMessage`. `invalidCredentials`, `invalidPassword`,
-`invalidIdentifier` and `noSuchAccount` are the four values that mean the
-password was wrong; `captcha`, `rateLimitExceeded`, anything else, and a body
-with no readable status at all stay retryable. Treating *any* missing
-`accessToken` as "wrong password" is what made a captcha or a rate limit look
-like a bad password and drop the session (#46). `statusMessage` is read from the
-`result` object only (`_capture_result`) — a failure body also ships the
-widget's entire screen render, which repeats the key with values from other
-screens.
+**The login is the website's own** (#46). `login.postnl.nl` hosts two identity
+systems: the Universal Login that postnl.nl sends people to, and an older
+Hosted Login under the tenant path. The integration used the older one until
+accounts and passwords made after PostNL's move turned out not to exist there —
+it answered `invalidCredentials` to credentials that work on the website. The
+client settings in `auth.py` are the website's and belong together; changing
+one without the others ends in an error on the callback.
 
-**The transaction poll is retried.** Capture registers the transaction
-asynchronously, so an immediate poll can answer `transactionIdNotFound`; that
-single status is re-polled (four attempts, one second apart) instead of being
-reported as a failure.
+**Only the login page's own verdict counts as a credential rejection.** A
+refused sign-in re-renders the form with a `data-error-code` on the field it
+belongs to. `wrong-email-credentials` and its siblings in
+`_CREDENTIAL_ERROR_CODES` mean the password was wrong; any other code, a mix of
+codes, or a page with no code at all stays retryable. Treating every failed
+sign-in as "wrong password" is what made a captcha or a rate limit look like a
+bad password and drop the session (#46).
 
-A missing CSRF token means the authorize GET did not return the Hosted Login
-page at all — an error page, or the bot challenge that `login.postnl.nl` fronts
-with. The error carries the HTTP status and body size, because that is the only
-clue a user can report back.
+**What the flow has not seen is logged, once.** Apart from a wrong password,
+the page's answers are inferred from how this kind of login page is built. An
+error code outside `_CREDENTIAL_ERROR_CODES`, or a screen the redirects stop at,
+logs a one-shot `WARNING` with the new-issue link; in the config flow it would
+otherwise reach DEBUG only, which is why reporters of #46 found nothing in
+their logs.
+
+**Userinfo is cut down where it is fetched.** PostNL answers with the whole
+profile — name, phone number, address, date of birth. `login_api.userinfo()`
+keeps `account_id` and `email`, the two fields the platforms read, so nothing
+else reaches `runtime_data` or the diagnostics download, including fields
+PostNL adds later.
+
+**A captcha is not answered.** When the login page carries a `captcha` field
+the flow stops before sending the password: it cannot pass, and a submit
+without the answer only counts as another failed attempt.
+
+**A token from the retired login is replaced, not refreshed.** Every token this
+flow mints carries `issuer`. An entry set up before the move holds one without
+it: the current login knows neither that access token nor its refresh token,
+so `check_and_refresh_token` treats it as expired and signs in again with the
+stored credentials.
+
+A missing login form means the authorize GET did not return the login page at
+all — an error page, or a bot challenge in front of `login.postnl.nl`. The
+error carries the HTTP status and body size, because that is the only clue a
+user can report back.
 
 Reauth guards the account: `reauth_confirm` uses `async_set_unique_id` plus
 `_abort_if_unique_id_mismatch`, so a *different* account's credentials abort
@@ -206,8 +228,8 @@ rather than silently rebinding.
 The config and reauth flows mirror the same split: `PostNLInvalidAuth` shows
 `invalid_auth` ("Invalid email or password"), every other `PostNLAuthError`
 shows `login_failed` ("PostNL could not complete the sign-in… try again").
-One subclass gets its own message: when the token-url step renders the
-`authRule_consents` screen instead of `loginSuccess`, PostNL is holding the
+One subclass gets its own message: when the redirects after the password lead
+to a consent screen instead of back to the redirect URI, PostNL is holding the
 sign-in until the account accepts new terms (#51). That raises
 `PostNLConsentRequired` and shows `consent_required`, which sends the user to
 postnl.nl — a private window, because a remembered browser session can skip
