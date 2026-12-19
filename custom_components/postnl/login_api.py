@@ -13,11 +13,17 @@ from .const import USER_AGENT
 
 _LOGGER = logging.getLogger(__name__)
 
+# The only fields the integration reads. PostNL answers with the whole profile
+# (name, phone number, address, date of birth); dropping the rest here keeps it
+# out of ``runtime_data`` and so out of the diagnostics download, whatever
+# PostNL adds later. ``error`` stays so setup can see a refusal.
+_USERINFO_FIELDS = ("account_id", "email", "error")
+
 
 class PostNLLoginAPI:
     """Thin client for the upstream API."""
 
-    base_url: str = "https://login.postnl.nl/101112a0-4a0f-4bbb-8176-2f1b2d370d7c/"
+    base_url: str = "https://login.postnl.nl"
 
     # (connect, read) timeout for every call. requests has no session-level
     # default, and this call runs inside async_setup_entry — without it a
@@ -41,9 +47,8 @@ class PostNLLoginAPI:
         )
 
     def userinfo(self):
-        """Return the authenticated user's info."""
-        response = self.client.get(
-            self.base_url + "/profiles/oidc/userinfo", timeout=self.timeout
-        )
+        """Return the authenticated user's account id and e-mail address."""
+        response = self.client.get(self.base_url + "/userinfo", timeout=self.timeout)
 
-        return response.json()
+        payload = response.json()
+        return {key: payload[key] for key in _USERINFO_FIELDS if key in payload}

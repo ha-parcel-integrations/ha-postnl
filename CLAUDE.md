@@ -45,22 +45,34 @@ callers never spend the same rotating token twice.
 
 **The auth-error split stopped the "logged out once a day" bug — do not collapse
 it.** Only `PostNLInvalidAuth` (a definitive credential rejection) escalates to
-`ConfigEntryAuthFailed`/reauth. Every other `PostNLAuthError` (recaptcha,
-rate-limit, changed widget, network blip) → generic `HomeAssistantError` →
+`ConfigEntryAuthFailed`/reauth. Every other `PostNLAuthError` (captcha,
+rate-limit, changed login page, network blip) → generic `HomeAssistantError` →
 retryable `UpdateFailed`/`ConfigEntryNotReady` — including
-`PostNLConsentRequired` (the `authRule_consents` screen, #51), which only gets
+`PostNLConsentRequired` (a consent screen in the redirects, #51), which only gets
 its own form message. Reauth guards the account with
 `async_set_unique_id` + `_abort_if_unique_id_mismatch`.
 
-**Only Capture's own `statusMessage` may raise `PostNLInvalidAuth`.** The
-step-3 `get_result` body carries a `result.statusMessage`; just four values
-(`invalidCredentials`, `invalidPassword`, `invalidIdentifier`, `noSuchAccount`)
-mean the password was wrong. A captcha, `rateLimitExceeded`, an unreadable body
-— and `transactionIdNotFound`, which is re-polled — stay retryable. **Don't go
-back to "no `accessToken` ⇒ wrong password"**: that reported a captcha as a bad
-password and dropped the session (#46). Read `statusMessage` through
-`_capture_result`, never off the whole body — the failure body repeats the key
-inside the widget's screen render.
+**The login is the website's Universal Login — never go back to the
+tenant-path Hosted Login**: it still answers, but rejects accounts and
+passwords made after PostNL moved as `invalidCredentials` (#46).
+
+**Only the login page's own `data-error-code` may raise `PostNLInvalidAuth`**,
+and only when every code on the page is in `_CREDENTIAL_ERROR_CODES`. A
+captcha, too many attempts, an unknown code, a page without one — all stay
+retryable. **Don't go back to "sign-in failed ⇒ wrong password"**: that
+reported a captcha as a bad password and dropped the session (#46). A page
+with a `captcha` field is never submitted to. An error code outside that set and
+a screen the redirects stop at each log a one-shot `WARNING` with the issue
+link — most of these outcomes are inferred, and DEBUG is why #46's reporters saw
+nothing in their logs.
+
+**`login_api.userinfo()` returns `account_id` and `email` only.** PostNL sends
+the whole profile; anything kept would land in the diagnostics download. Don't
+widen it without redacting the new field.
+
+**Tokens carry `issuer`; one without it is from the retired login** and is
+re-minted by a re-login — never used (the current login does not know it) and
+never refreshed. Don't drop the stamp from `_token_request`.
 
 **Never read `coordinator.jouw_api` directly from outside the poll cycle — use
 `coordinator.async_get_jouw_api()`.** The image entity fetches on demand, so the

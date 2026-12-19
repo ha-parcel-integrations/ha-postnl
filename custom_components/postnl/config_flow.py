@@ -291,7 +291,7 @@ class PostNLConfigFlow(ConfigFlow, domain=DOMAIN):
             return None, {"base": "consent_required"}
         except PostNLAuthError as err:
             # Not a credential rejection: a captcha, a rate limit, a bot
-            # challenge in front of the login page, a changed widget. Saying
+            # challenge in front of the login page, a changed login page. Saying
             # "invalid email or password" here sent a user with correct
             # credentials chasing the wrong thing (#46).
             _LOGGER.debug("PostNL login failed: %s", err)

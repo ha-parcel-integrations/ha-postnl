@@ -1,9 +1,8 @@
 """Tests for the PostNL auth module.
 
 Covers the orchestration helper ``AsyncConfigEntryAuth`` plus the
-small static helpers on ``PostNLAuth``. The long PKCE + Capture login
-flow itself is covered by an end-to-end test that drives a mocked
-aiohttp session through every step.
+small static helpers on ``PostNLAuth``. The PKCE login flow itself is
+covered by tests that drive a mocked aiohttp session through every step.
 """
 
 from __future__ import annotations
@@ -17,7 +16,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 import pytest
 
+from custom_components.postnl import auth as auth_module
 from custom_components.postnl.auth import (
+    TOKEN_ISSUER,
     AsyncConfigEntryAuth,
     PostNLAuth,
     PostNLAuthError,
@@ -47,39 +48,6 @@ def test_pkce_pair_returns_new_values_each_time():
     assert a != b
 
 
-def test_csrf_from_jar_returns_value_when_cookie_present():
-    cookie = MagicMock()
-    cookie.key = "_csrf_token"
-    cookie.value = "abc123"
-    jar = [cookie]
-    assert PostNLAuth._csrf_from_jar(jar) == "abc123"
-
-
-def test_csrf_from_jar_returns_none_when_missing():
-    cookie = MagicMock()
-    cookie.key = "other"
-    cookie.value = "v"
-    assert PostNLAuth._csrf_from_jar([cookie]) is None
-
-
-def test_js_value_extracts_value_from_widget_body():
-    body = "var foo = { aicCsrf: 'xyz', other: 'no' };"
-    assert PostNLAuth._js_value(body, "aicCsrf:") == "xyz"
-
-
-def test_js_value_returns_none_when_missing():
-    assert PostNLAuth._js_value("nothing", "key:") is None
-
-
-def test_json_value_extracts_quoted_pair():
-    body = '{"accessToken":"capturetok","other":"x"}'
-    assert PostNLAuth._json_value(body, "accessToken") == "capturetok"
-
-
-def test_json_value_returns_none_when_missing():
-    assert PostNLAuth._json_value("{}", "accessToken") is None
-
-
 # ---------------------------------------------------------------------------
 # _token_request / async_refresh_token
 # ---------------------------------------------------------------------------
@@ -106,7 +74,7 @@ def _response(*, json_data=None, text="", headers=None, status=200):
     resp.read = AsyncMock(return_value=b"")
     resp.headers = headers or {}
     resp.status = status
-    resp.url = "https://login.postnl.nl/login/authorize?client_id=test"
+    resp.url = "https://login.postnl.nl/u/login?state=abc"
     return resp
 
 
@@ -131,6 +99,7 @@ async def test_token_request_returns_normalised_dict():
     assert token["expires_in"] == 1800
     assert before + 1800 <= token["expires_at"] <= after + 1800
     assert token["token_type"] == "Bearer"
+    assert token["issuer"] == TOKEN_ISSUER
 
 
 @pytest.mark.asyncio
@@ -194,8 +163,11 @@ def _entry(
     *,
     username: str | None = "user@example.com",
     password: str | None = "secret",  # noqa: S107 - test value
+    current: bool = True,
 ) -> MagicMock:
     entry = MagicMock()
+    if token is not None and current:
+        token = {"issuer": TOKEN_ISSUER, **token}
     data: dict = {"token": token} if token is not None else {}
     if username:
         data["username"] = username
@@ -377,6 +349,7 @@ async def test_check_and_refresh_token_returns_early_when_another_caller_refresh
         "access_token": "by-other",
         "expires_at": time.time() + 3600,
         "refresh_token": "rt",
+        "issuer": TOKEN_ISSUER,
     }
     entry = MagicMock()
     # First read (outer check) sees the expired token; the read inside the lock
@@ -396,23 +369,32 @@ async def test_check_and_refresh_token_returns_early_when_another_caller_refresh
     hass.config_entries.async_update_entry.assert_not_called()
 
 
-async def _run_capture_poll(*poll_bodies, username="user"):
-    """Drive async_login to step 3 with the given Capture poll bodies.
+_LOGIN_URL = "https://login.postnl.nl/u/login?state=PAGESTATE"
+_LOGIN_PAGE = (
+    '<form method="POST"><input type="hidden" name="state" value="PAGESTATE">'
+    '<input name="username"><input name="password"></form>'
+)
 
-    Every caller here expects step 3 to fail, so the fake session only
-    carries steps 1-3; the session and the raised error come back so a test
-    can assert on both the classification and how often it polled.
+
+def _login_page(text=_LOGIN_PAGE, status=200):
+    resp = _response(text=text, status=status)
+    resp.url = _LOGIN_URL
+    return resp
+
+
+def _rejected(*codes, status=400):
+    """The login page as PostNL re-renders it after a refused sign-in."""
+    fields = "".join(f'<span data-error-code="{code}"></span>' for code in codes)
+    return _response(text=_LOGIN_PAGE + fields, status=status)
+
+
+async def _run_failing_login(*responses, username="user"):
+    """Drive async_login through the given responses, expecting it to fail.
+
+    The session and the raised error come back so a test can assert on both
+    the classification and what was sent.
     """
-    login_url = "https://login.postnl.nl/login/authorize?client_id=x&state=s"
-    authorize_resp = _response(text="aicCsrf: 'csrf123'")
-    authorize_resp.url = login_url
-
-    session = _aiohttp_session(
-        authorize_resp,
-        _response(),
-        *[_response(text=body) for body in poll_bodies],
-    )
-    session.cookie_jar = []
+    session = _aiohttp_session(*responses)
 
     with (
         patch(
@@ -420,7 +402,6 @@ async def _run_capture_poll(*poll_bodies, username="user"):
             return_value=_AsyncContext(session),
         ),
         patch.object(PostNLAuth, "_pkce_pair", return_value=("v", "c")),
-        patch("custom_components.postnl.auth.asyncio.sleep", new=AsyncMock()),
         pytest.raises(PostNLAuthError) as excinfo,
     ):
         await PostNLAuth(username, "pw").async_login()
@@ -428,89 +409,85 @@ async def _run_capture_poll(*poll_bodies, username="user"):
     return session, excinfo.value
 
 
-def _capture_error(status_message):
-    return (
-        '(cb)({"stat":"ok","result":{"status":"error","statusMessage":"'
-        + status_message
-        + '","action":"traditionalSignin"}})'
+@pytest.mark.asyncio
+async def test_login_raises_invalid_auth_when_postnl_rejects_the_credentials():
+    """The page's own credential error code is the only thing that means the
+    password is wrong, so only it may trigger reauth."""
+    _session, err = await _run_failing_login(
+        _login_page(), _rejected("wrong-email-credentials", "wrong-email-credentials")
     )
 
-
-@pytest.mark.asyncio
-async def test_login_raises_invalid_auth_when_capture_rejects_the_credentials():
-    """Capture's own `invalidCredentials` is the only thing that means the
-    password was wrong — that one escalates to reauth."""
-    _session, err = await _run_capture_poll(_capture_error("invalidCredentials"))
-
     assert isinstance(err, PostNLInvalidAuth)
-    assert "invalidCredentials" in str(err)
+    assert "wrong-email-credentials" in str(err)
 
 
 @pytest.mark.asyncio
 async def test_login_strips_spaces_around_the_email_address():
-    """Autofill's trailing space made Capture reject valid credentials (#46)."""
-    session, _err = await _run_capture_poll(
-        _capture_error("invalidCredentials"), username=" user@example.com \n"
+    """Autofill's trailing space made PostNL reject valid credentials (#46)."""
+    session, _err = await _run_failing_login(
+        _login_page(),
+        _rejected("wrong-email-credentials"),
+        username=" user@example.com \n",
     )
 
-    data = session.post.call_args_list[0].kwargs["data"]
-    assert data["signInEmailAddress"] == "user@example.com"
+    submitted = session.post.call_args.kwargs["data"]
+    assert submitted["username"] == "user@example.com"
+    assert submitted["state"] == "PAGESTATE"
 
 
 @pytest.mark.asyncio
-async def test_login_keeps_a_rate_limit_retryable():
-    """A Capture rate limit is not a credential problem: it must stay a
-    generic (retryable) PostNLAuthError so the session is not dropped."""
-    _session, err = await _run_capture_poll(_capture_error("rateLimitExceeded"))
+async def test_login_keeps_a_non_credential_rejection_retryable():
+    """Too many attempts is not a credential problem: it must stay a
+    retryable PostNLAuthError, never PostNLInvalidAuth."""
+    _session, err = await _run_failing_login(
+        _login_page(), _rejected("too-many-attempts", status=429)
+    )
 
     assert not isinstance(err, PostNLInvalidAuth)
-    assert "rateLimitExceeded" in str(err)
+    assert "too-many-attempts" in str(err)
+    assert "HTTP 429" in str(err)
 
 
 @pytest.mark.asyncio
-async def test_login_keeps_an_unrecognised_capture_result_retryable():
-    """A result shape we have never seen says nothing about the credentials,
-    so it must not log the user out either (#46)."""
-    session, err = await _run_capture_poll("{}")
+async def test_login_keeps_a_mixed_rejection_retryable():
+    """A credential code next to one we do not know is not a clean verdict."""
+    _session, err = await _run_failing_login(
+        _login_page(), _rejected("wrong-email-credentials", "invalid-captcha")
+    )
 
     assert not isinstance(err, PostNLInvalidAuth)
-    # Nothing to wait for — an unreadable result is not re-polled.
-    assert session.get.call_count == 2
 
 
-async def _run_token_url(token_url_body):
-    """Drive async_login through a successful Capture into step 4."""
-    login_url = "https://login.postnl.nl/login/authorize?client_id=x&state=s"
-    authorize_resp = _response(text="aicCsrf: 'csrf123'")
-    authorize_resp.url = login_url
-
-    session = _aiohttp_session(
-        authorize_resp,
-        _response(),
-        _response(text='{"accessToken":"capturetok"}'),
-        _response(text=token_url_body),
+@pytest.mark.asyncio
+async def test_login_keeps_a_rejection_without_an_error_code_retryable():
+    _session, err = await _run_failing_login(
+        _login_page(), _response(text="<html>oops</html>", status=500)
     )
-    session.cookie_jar = []
 
-    with (
-        patch(
-            "custom_components.postnl.auth.aiohttp.ClientSession",
-            return_value=_AsyncContext(session),
-        ),
-        patch.object(PostNLAuth, "_pkce_pair", return_value=("v", "c")),
-        pytest.raises(PostNLAuthError) as excinfo,
-    ):
-        await PostNLAuth("user", "pw").async_login()
+    assert not isinstance(err, PostNLInvalidAuth)
+    assert "no error code on the page" in str(err)
 
-    return excinfo.value
+
+@pytest.mark.asyncio
+async def test_login_does_not_submit_when_the_page_asks_for_a_captcha():
+    """A captcha cannot be answered from here; the password is not sent."""
+    session, err = await _run_failing_login(
+        _login_page(_LOGIN_PAGE + '<input type="text" name="captcha">')
+    )
+
+    assert not isinstance(err, PostNLInvalidAuth)
+    assert "captcha" in str(err)
+    session.post.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_login_reports_the_consent_screen_on_its_own():
-    """PostNL can hold the sign-in until the account accepts new terms (#51).
-    That is neither a wrong password nor a temporary failure."""
-    err = await _run_token_url(
-        "screenToRender: 'authRule_consents', existingToken: 't', aicCsrf: 'c'"
+    """PostNL holding the sign-in for new terms is the user's to clear, and
+    is not a rejection of the credentials (#51)."""
+    _session, err = await _run_failing_login(
+        _login_page(),
+        _response(headers={"Location": "/authorize/resume?state=x"}, status=302),
+        _response(headers={"Location": "/u/consent?state=y"}, status=302),
     )
 
     assert isinstance(err, PostNLConsentRequired)
@@ -518,72 +495,160 @@ async def test_login_reports_the_consent_screen_on_its_own():
 
 
 @pytest.mark.asyncio
-async def test_login_keeps_an_unknown_token_url_screen_generic():
-    err = await _run_token_url(
-        "screenToRender: 'somethingNew', existingToken: 't', aicCsrf: 'c'"
+async def test_login_names_the_screen_it_stopped_at():
+    """An extra screen we cannot answer is reported by its path."""
+    _session, err = await _run_failing_login(
+        _login_page(),
+        _response(headers={"Location": "/u/mfa-otp-challenge?state=x"}, status=302),
+        _response(text="<html>code?</html>"),
     )
 
-    assert not isinstance(err, PostNLConsentRequired | PostNLInvalidAuth)
-    assert "loginSuccess" in str(err)
+    assert not isinstance(err, (PostNLInvalidAuth, PostNLConsentRequired))
+    assert "/u/mfa-otp-challenge" in str(err)
 
 
 @pytest.mark.asyncio
-async def test_login_repolls_while_capture_has_not_registered_the_transaction():
-    """Capture registers the transaction asynchronously, so the first poll
-    can race ahead of it. That race is re-polled, not reported."""
-    race = _capture_error("transactionIdNotFound")
-    session, err = await _run_capture_poll(race, race, _capture_error("captcha"))
+async def test_login_warns_once_about_an_unrecognised_error_code():
+    """An answer we have never seen must reach the default log level with the
+    issue link — at DEBUG nobody could report it (#46) — and only once."""
+    with (
+        patch.object(auth_module, "_LOGGED_UNKNOWN_ERROR_CODES", set()),
+        patch.object(auth_module, "_LOGGER") as logger,
+    ):
+        for _ in range(2):
+            await _run_failing_login(
+                _login_page(),
+                _rejected("wrong-email-credentials", "never-seen", status=400),
+            )
 
-    assert "captcha" in str(err)
-    # step 1 plus three polls
-    assert session.get.call_count == 4
-
-
-@pytest.mark.asyncio
-async def test_login_stops_repolling_after_the_attempt_cap():
-    """A transaction that never appears must not poll forever."""
-    race = _capture_error("transactionIdNotFound")
-    session, err = await _run_capture_poll(*[race] * 6)
-
-    assert "transactionIdNotFound" in str(err)
-    assert session.get.call_count == 1 + 4
+    logger.warning.assert_called_once()
+    logged = logger.warning.call_args.args
+    assert "issues/new" in logged[1]
+    assert logged[2:] == ("never-seen", 400)
 
 
 @pytest.mark.asyncio
-async def test_login_reports_the_http_status_when_the_csrf_token_is_missing():
-    """Neither cookie nor page carried the token, so this was not the login
-    page — the status is the only clue the user can report back."""
-    blocked = _response(text="<html>Access Denied</html>", status=403)
-    session = _aiohttp_session(blocked)
-    session.cookie_jar = []
+async def test_login_does_not_warn_about_a_credential_rejection():
+    with (
+        patch.object(auth_module, "_LOGGED_UNKNOWN_ERROR_CODES", set()),
+        patch.object(auth_module, "_LOGGER") as logger,
+    ):
+        await _run_failing_login(_login_page(), _rejected("wrong-email-credentials"))
+
+    logger.warning.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_login_warns_once_about_an_unexpected_screen():
+    with (
+        patch.object(auth_module, "_LOGGED_UNKNOWN_SCREENS", set()),
+        patch.object(auth_module, "_LOGGER") as logger,
+    ):
+        for _ in range(2):
+            await _run_failing_login(
+                _login_page(),
+                _response(
+                    headers={"Location": "/u/mfa-otp-challenge?state=secret"},
+                    status=302,
+                ),
+                _response(text="<html>code?</html>"),
+            )
+
+    logger.warning.assert_called_once()
+    logged = logger.warning.call_args.args
+    assert "issues/new" in logged[1]
+    # The path only: the query carries the session's state.
+    assert logged[2:] == ("/u/mfa-otp-challenge",)
+
+
+@pytest.mark.asyncio
+async def test_login_gives_up_on_a_redirect_loop():
+    loop = [
+        _response(headers={"Location": "/authorize/resume?state=x"}, status=302)
+        for _ in range(12)
+    ]
+    session, err = await _run_failing_login(_login_page(), *loop)
+
+    assert "kept redirecting" in str(err)
+    assert session.get.call_count == 1 + 8
+
+
+@pytest.mark.asyncio
+async def test_login_reports_an_error_on_the_callback():
+    _session, err = await _run_failing_login(
+        _login_page(),
+        _response(
+            headers={
+                "Location": "https://www.postnl.nl/signin?error=access_denied"
+                "&error_description=Account+blocked"
+            },
+            status=302,
+        ),
+    )
+
+    assert not isinstance(err, PostNLInvalidAuth)
+    assert "Account blocked" in str(err)
+
+
+@pytest.mark.asyncio
+async def test_login_rejects_a_state_mismatch():
+    _session, err = await _run_failing_login(
+        _login_page(),
+        _response(
+            headers={"Location": "https://www.postnl.nl/signin?code=C&state=other"},
+            status=302,
+        ),
+    )
+
+    assert "state mismatch" in str(err)
+
+
+@pytest.mark.asyncio
+async def test_login_reports_the_http_status_when_the_login_form_is_missing():
+    """No form on the page, so this was not the login page — the status is
+    the only clue the user can report back."""
+    session, err = await _run_failing_login(
+        _login_page("<html>Access Denied</html>", status=403)
+    )
+
+    assert "HTTP 403" in str(err)
+    session.post.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_check_and_refresh_token_replaces_a_token_from_the_retired_login():
+    """An entry set up before PostNL moved its login holds a token the new
+    endpoints do not know, however long it claims to live. It is neither
+    used nor refreshed: the stored credentials sign in again."""
+    new_token = {"access_token": "fresh", "issuer": TOKEN_ISSUER}
+    entry = _entry(
+        {
+            "access_token": "old",
+            "expires_at": time.time() + 3600,
+            "refresh_token": "oldrt",
+        },
+        current=False,
+    )
+    hass = _hass()
+    auth = AsyncConfigEntryAuth(hass, entry)
 
     with (
         patch(
-            "custom_components.postnl.auth.aiohttp.ClientSession",
-            return_value=_AsyncContext(session),
-        ),
-        patch.object(PostNLAuth, "_pkce_pair", return_value=("v", "c")),
-        pytest.raises(PostNLAuthError, match="HTTP 403"),
+            "custom_components.postnl.auth.PostNLAuth.async_refresh_token",
+            new=AsyncMock(),
+        ) as mock_refresh,
+        patch(
+            "custom_components.postnl.auth.PostNLAuth.async_login",
+            new=AsyncMock(return_value=new_token),
+        ) as mock_login,
     ):
-        await PostNLAuth("user", "pw").async_login()
+        result = await auth.check_and_refresh_token()
 
-
-def test_capture_result_scopes_to_the_transaction_result():
-    """The failure body repeats statusMessage in the widget's screen render;
-    only the result object describes this transaction."""
-    body = (
-        '(cb)({"stat":"ok","result":{"status":"error",'
-        '"statusMessage":"invalidCredentials","nested":{"a":1}}},'
-        '{"messages":{"statusMessage":"Failed to send email"}})'
-    )
-    result = PostNLAuth._capture_result(body)
-    assert PostNLAuth._json_value(result, "statusMessage") == "invalidCredentials"
-
-
-def test_capture_result_falls_back_to_the_whole_body():
-    assert PostNLAuth._capture_result("{}") == "{}"
-    assert PostNLAuth._capture_result('"result":') == '"result":'
-    assert PostNLAuth._capture_result('"result":{"a":1') == '"result":{"a":1'
+    assert result == "fresh"
+    mock_refresh.assert_not_awaited()
+    mock_login.assert_awaited_once()
+    updated_data = hass.config_entries.async_update_entry.call_args.kwargs["data"]
+    assert updated_data["token"] == new_token
 
 
 @pytest.mark.asyncio
@@ -613,28 +678,20 @@ def test_access_token_property_reads_from_entry():
 
 
 # ---------------------------------------------------------------------------
-# async_login — end-to-end mocked PKCE + Capture flow
+# async_login — end-to-end mocked PKCE flow
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_async_login_walks_full_pkce_capture_flow():
+async def test_async_login_walks_full_pkce_flow():
     """Drive a full successful login through a mocked aiohttp session.
 
-    Each of the six steps in PostNLAuth._login is satisfied by a
-    pre-canned response: authorize → capture submit → capture poll →
-    token-url (returns redirect) → authorize redirect → token exchange.
+    Each of the four steps in PostNLAuth._login is satisfied by a pre-canned
+    response: authorize (lands on the login page) → credentials → the
+    redirect back to the redirect URI → token exchange.
     """
-    login_url = "https://login.postnl.nl/login/authorize?client_id=x&state=s"
-    auth_url = "https://login.postnl.nl/auth?ok=1"
-    final_redirect = "https://www.postnl.nl/?code=AUTHCODE&state=STATE_VALUE"
+    final_redirect = "https://www.postnl.nl/signin?code=AUTHCODE&state=STATE_VALUE"
 
-    authorize_resp = _response(text="aicCsrf: 'csrf123'")
-    authorize_resp.url = login_url
-    capture_submit_resp = _response()
-    capture_poll_resp = _response(text='{"accessToken":"capturetok"}')
-    token_url_resp = _response(headers={"Location": auth_url})
-    authorize_redirect_resp = _response(headers={"Location": final_redirect})
     token_resp = _response(
         json_data={
             "access_token": "finaltoken",
@@ -645,14 +702,13 @@ async def test_async_login_walks_full_pkce_capture_flow():
     )
 
     session = _aiohttp_session(
-        authorize_resp,  # step 1: GET authorize
-        capture_submit_resp,  # step 2: POST capture
-        capture_poll_resp,  # step 3: GET capture result
-        token_url_resp,  # step 4: POST token-url
-        authorize_redirect_resp,  # step 5: GET auth_url
-        token_resp,  # step 6: POST token
+        _login_page(),  # step 1: GET authorize
+        _response(  # step 2: POST credentials
+            headers={"Location": "/authorize/resume?state=x"}, status=302
+        ),
+        _response(headers={"Location": final_redirect}, status=302),  # step 3
+        token_resp,  # step 4: POST token
     )
-    session.cookie_jar = []  # _csrf_from_jar fallback path
 
     with (
         patch(
@@ -675,6 +731,20 @@ async def test_async_login_walks_full_pkce_capture_flow():
 
     assert token["access_token"] == "finaltoken"
     assert token["refresh_token"] == "rt"
+    assert token["issuer"] == TOKEN_ISSUER
+
+    authorize = session.get.call_args_list[0]
+    assert authorize.args[0] == "https://login.postnl.nl/authorize"
+    assert authorize.kwargs["params"]["redirect_uri"] == "https://www.postnl.nl/signin"
+    # The relative redirect is resolved against the login host.
+    assert session.get.call_args_list[1].args[0] == (
+        "https://login.postnl.nl/authorize/resume?state=x"
+    )
+    credentials, exchange = session.post.call_args_list
+    assert credentials.args[0] == _LOGIN_URL
+    assert exchange.args[0] == "https://login.postnl.nl/oauth/token"
+    assert exchange.kwargs["data"]["code"] == "AUTHCODE"
+    assert exchange.kwargs["data"]["code_verifier"] == "verifier"
 
 
 class _AsyncContext:

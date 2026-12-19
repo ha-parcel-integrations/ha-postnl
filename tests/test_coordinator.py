@@ -733,6 +733,7 @@ _POLLING_ENTRY_DATA = {
         "access_token": "tok",
         "refresh_token": "ref",
         "expires_at": 9_999_999_999,
+        "issuer": "https://login.postnl.nl/",
     },
 }
 
