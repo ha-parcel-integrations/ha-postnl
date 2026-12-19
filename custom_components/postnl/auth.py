@@ -56,7 +56,7 @@ _CREDENTIAL_ERROR_CODES = frozenset(
 # answer otherwise reaches DEBUG only — the "nothing in the logs" of #46.
 _NEW_ISSUE_URL = (
     "https://github.com/ha-parcel-integrations/ha-postnl/issues/new"
-    "?template=bug_report.yml"
+    "?template=unrecognised_status.yml"
 )
 
 # One-shot dedupe sets so each distinct unknown warns once per HA session
