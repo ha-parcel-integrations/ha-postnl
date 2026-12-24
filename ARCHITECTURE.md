@@ -380,7 +380,8 @@ retries.
 
 **A delivered parcel with a placeholder sender makes that call too.** When the
 GraphQL `title` has no letter (PostNL sends `"0"` for a shop registered with only
-a company name), `_delivered_sender_company` reads `sender.names.companyName`
+a company name) or only repeats the barcode (a parcel without a shop, #69),
+`_delivered_sender_company` reads `sender.names.companyName`
 from T&T, under the same rules: non-fatal, cached per barcode, failures not
 cached. With the history option on, `_delivered_history` fills that cache from
 its own call. A normal title makes no call.

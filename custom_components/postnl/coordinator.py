@@ -39,6 +39,7 @@ from .parcels import (
     _apply_delivered_filter,
     _extract_observations,
     build_history,
+    is_placeholder_title,
     normalize_parcel,
     sort_parcels_by_ts,
 )
@@ -674,11 +675,11 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 history = await self.hass.async_add_executor_job(
                     self._delivered_history, shipment
                 )
-                # A title without a letter is a placeholder ("0"): get the
+                # A placeholder title ("0", or the barcode itself): get the
                 # shop's company name, once per barcode (see
                 # ``_delivered_sender_company``). A normal title costs nothing.
                 company = None
-                if not (title and any(char.isalpha() for char in title)):
+                if is_placeholder_title(title, shipment.get("barcode")):
                     company = await self.hass.async_add_executor_job(
                         self._delivered_sender_company, shipment
                     )

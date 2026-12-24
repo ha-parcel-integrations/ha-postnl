@@ -343,6 +343,31 @@ def test_normalize_parcel_sender_replaces_placeholder_title_with_company():
     assert parcel["raw"]["name"] == "0"
 
 
+def test_normalize_parcel_sender_ignores_a_title_that_is_the_barcode():
+    parcel = normalize_parcel(
+        {
+            "barcode": "3SABCD1234567",
+            "name": "3sabcd1234567 ",
+            "sender_company": "Private Sender",
+            "delivered": False,
+            "status_message": "Pakket is onderweg",
+        }
+    )
+    assert parcel["sender"] == "Private Sender"
+
+
+def test_normalize_parcel_sender_is_none_when_only_the_barcode_is_known():
+    parcel = normalize_parcel(
+        {
+            "barcode": "3SABCD1234567",
+            "name": "3SABCD1234567",
+            "delivered": False,
+            "status_message": "Pakket is onderweg",
+        }
+    )
+    assert parcel["sender"] is None
+
+
 def test_normalize_parcel_sender_keeps_real_title_over_company():
     parcel = normalize_parcel(
         {
@@ -1037,6 +1062,20 @@ async def test_transform_shipment_delivered_placeholder_after_restart(hass):
         _placeholder_title_shipment(delivered=True)
     )
     assert again["sender"] == "Shop Two"
+    coordinator.jouw_api.track_and_trace.assert_called_once_with("K-PLACEHOLDER")
+
+
+async def test_transform_shipment_delivered_barcode_title_fetches_company(hass):
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace = MagicMock(
+        return_value=_placeholder_title_tt()
+    )
+    shipment = {
+        **_placeholder_title_shipment(delivered=True),
+        "title": "AAAA2222222222",
+    }
+    parcel = await coordinator.transform_shipment(shipment)
+    assert parcel["sender"] == "Shop Two"
     coordinator.jouw_api.track_and_trace.assert_called_once_with("K-PLACEHOLDER")
 
 

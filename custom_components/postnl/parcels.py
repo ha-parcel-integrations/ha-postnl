@@ -565,6 +565,17 @@ def is_pickup(
     )
 
 
+def is_placeholder_title(title: str | None, barcode: str | None) -> bool:
+    """Return whether a GraphQL ``title`` names no shop.
+
+    That is a title without a letter (``"0"``) or one that only repeats the
+    barcode, which is what a parcel without a shop gets (#69).
+    """
+    if not title or not any(char.isalpha() for char in title):
+        return True
+    return title.strip().upper() == (barcode or "").strip().upper()
+
+
 def _sender(parcel: dict) -> str | None:
     """Return the shop that sent the parcel.
 
@@ -573,14 +584,16 @@ def _sender(parcel: dict) -> str | None:
     the person name as ``"0"``, and ``title`` then shows that ``"0"``; Track &
     Trace still has the shop under ``sender.names.companyName`` (kept as
     ``sender_company``), which is what the PostNL app shows. A title without a
-    letter is taken as such a placeholder. ``source_display_name`` is
-    deliberately *not* the first choice: for parcels visible through shared
+    letter, or one that only repeats the barcode, is taken as such a
+    placeholder. ``source_display_name`` is deliberately *not* the first choice: for parcels visible through shared
     visibility in the PostNL app it holds the sharing account holder's name
     rather than the shop (#13). It stays as a last-resort fallback only.
     """
     name = parcel.get("name")
-    if name and any(char.isalpha() for char in name):
+    if not is_placeholder_title(name, parcel.get("barcode")):
         return name
+    if name and name.strip().upper() == (parcel.get("barcode") or "").strip().upper():
+        name = None
     return parcel.get("sender_company") or name or parcel.get("source_display_name")
 
 
