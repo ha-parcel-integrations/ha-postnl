@@ -115,7 +115,9 @@ inside `async_setup_entry`, it hung setup itself (#50).
 
 **API clients are reused across polls**, rebuilt only on an
 access-token change (`_api_token`); each owns a `requests.Session` pool that
-would otherwise leak every poll.
+would otherwise leak every poll. **Build every client with
+`async_add_executor_job`**, never in the event loop: a new `requests.Session`
+imports urllib3 on first use, a blocking-call warning at every start (#71).
 
 **Letter image URLs require auth** — `PostNLLetterImage` fetches bytes
 server-side and serves them via HA's authenticated image proxy. **Do not switch

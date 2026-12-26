@@ -132,7 +132,9 @@ need it; a default `python-requests` agent is where the userinfo call stalled
 
 **API clients are reused across polls**, rebuilt only when the access token
 changes (`_api_token`). Each owns a `requests.Session` connection pool that would
-otherwise leak on every poll.
+otherwise leak on every poll. Every client is built in the executor, never in the
+event loop: a new `requests.Session` imports urllib3 modules on first use, which
+HA reports as a blocking call (#71).
 
 `aiohttp.ClientError` is not caught in the coordinator (the coordinator wraps it
 automatically); `requests` errors *are* caught, because executor jobs re-raise

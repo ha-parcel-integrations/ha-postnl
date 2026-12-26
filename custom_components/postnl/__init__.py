@@ -88,7 +88,7 @@ def hub_userinfo(entry: ConfigEntry) -> dict[str, Any]:
 
 async def _async_setup_tracking(hass: HomeAssistant, entry: PostNLConfigEntry) -> bool:
     """Set up a tracking hub: no login, the public Track & Trace only."""
-    api = PostNLTrackingAPI()
+    api = await hass.async_add_executor_job(PostNLTrackingAPI)
     entry.async_on_unload(api.close)
     coordinator = PostNLTrackingCoordinator(hass, entry, api)
     entry.runtime_data = PostNLData(
@@ -132,7 +132,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostNLConfigEntry) -> bo
         # pushing the user into reauth.
         raise ConfigEntryNotReady("Unable to authenticate with PostNL") from exception
 
-    postnl_login_api = PostNLLoginAPI(auth.access_token)
+    postnl_login_api = await hass.async_add_executor_job(
+        PostNLLoginAPI, auth.access_token
+    )
 
     try:
         userinfo = await hass.async_add_executor_job(postnl_login_api.userinfo)

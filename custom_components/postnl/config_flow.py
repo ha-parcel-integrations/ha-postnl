@@ -457,7 +457,7 @@ class PostNLHubOptionsFlowHandler(OptionsFlow):
         options = self.config_entry.options
         country = options.get(CONF_COUNTRY, DEFAULT_COUNTRY)
         postal_code = options.get(CONF_POSTAL_CODE, "")
-        api = PostNLTrackingAPI()
+        api = await self.hass.async_add_executor_job(PostNLTrackingAPI)
         try:
             for code in codes:
                 try:

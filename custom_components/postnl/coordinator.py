@@ -269,8 +269,12 @@ class PostNLCoordinator(DataUpdateCoordinator):
         await auth.check_and_refresh_token()
         if self.jouw_api is None or auth.access_token != self._api_token:
             self._api_token = auth.access_token
-            self.graphq_api = PostNLGraphql(self._api_token)
-            self.jouw_api = PostNLJouwAPI(self._api_token)
+            self.graphq_api = await self.hass.async_add_executor_job(
+                PostNLGraphql, self._api_token
+            )
+            self.jouw_api = await self.hass.async_add_executor_job(
+                PostNLJouwAPI, self._api_token
+            )
         return self.jouw_api
 
     async def _async_update_data(self) -> dict[str, list[dict]]:
