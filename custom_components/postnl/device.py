@@ -24,10 +24,10 @@ def build_device_info(userinfo: dict[str, Any]) -> DeviceInfo:
     A tracking hub's ``userinfo`` is built by ``hub_userinfo`` and carries its
     own ``device_name`` (the postcode) and ``configuration_url`` (its country's
     site). An account's comes from PostNL and has neither, so it always links
-    to jouw.postnl.nl.
+    to jouw.postnl.nl. The email is left out of the name: every Home
+    Assistant user can read it in friendly names and entity ids, not just admins.
     """
-    email = userinfo.get("email") or ""
-    name = userinfo.get("device_name") or (f"PostNL ({email})" if email else "PostNL")
+    name = userinfo.get("device_name") or "PostNL account"
     return DeviceInfo(
         identifiers={(DOMAIN, userinfo.get("account_id", ""))},
         name=name,

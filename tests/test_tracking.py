@@ -636,7 +636,7 @@ async def test_account_and_hub_live_side_by_side(hass):
     assert account.data == _ACCOUNT_DATA
     assert not hass.services.has_service(DOMAIN, "track_parcel")
     assert hass.services.has_service(DOMAIN, "update_contents")
-    assert hass.states.get("sensor.postnl_user_example_com_letters") is not None
+    assert hass.states.get("sensor.postnl_account_letters") is not None
 
     hub = _hub(hass)
     await _setup(hass, hub)

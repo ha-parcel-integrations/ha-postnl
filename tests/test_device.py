@@ -27,11 +27,7 @@ def test_account_always_links_to_jouw_postnl_nl():
         {"account_id": "abc", "email": "user@example.com", "country": "BE"}
     )
     assert info["configuration_url"] == "https://jouw.postnl.nl"
-    assert info["name"] == "PostNL (user@example.com)"
-
-
-def test_account_without_email():
-    assert build_device_info({"account_id": "abc"})["name"] == "PostNL"
+    assert info["name"] == "PostNL account"
 
 
 def test_belgian_hub_links_to_jouw_postnl_be():
