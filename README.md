@@ -162,29 +162,28 @@ notification, which you can then ignore.
 ## Sensors
 
 The integration creates one device per PostNL account, named
-**`PostNL (<your-email>)`**. With multiple accounts each gets its own
-device named after its email. The entities below show the
-friendly-name pattern; their entity_ids carry the same account suffix:
+**`PostNL account`**. With several accounts, rename the devices to tell them apart.
+Their entity IDs start with `postnl_account`. Entities created before 5.1.3 keep their old entity IDs.
 
 | Friendly name pattern | Description |
 |---|---|
-| `PostNL (account) Incoming parcels` | Number of active incoming parcels |
-| `PostNL (account) Parcel <barcode>` | Canonical status of a single incoming shipment |
-| `PostNL (account) Next delivery` | Earliest expected delivery datetime |
-| `PostNL (account) En route to PostNL Point` | Active incoming parcels destined for a PostNL Point pickup location |
-| `PostNL (account) Awaiting pickup` | Incoming parcels that are ready to collect at a PostNL Point |
-| `PostNL (account) Delivered parcels` | Recently delivered incoming parcels (configurable window) |
-| `PostNL (account) Outgoing parcels` | Number of active outgoing parcels |
-| `PostNL (account) Outgoing delivered parcels` | Recently delivered outgoing parcels (same configurable window) |
-| `PostNL (account) Letters` | Letters announced by PostNL's MyMail service over the last ~2 weeks; `unread` count and `letters` list on attributes |
-| `PostNL (account) Letter <title>` (image entity) | Scanned photo of a single announced letter, fetched with your token and served through Home Assistant. Attributes mirror the sensor's letter dict: `id`, `title`, `date`, `unread`. Removed once PostNL drops the letter, also when that happened while Home Assistant was down |
-| `PostNL (account) Deliveries` | Read-only calendar of expected deliveries, no extra API calls |
+| `PostNL account Incoming parcels` | Number of active incoming parcels |
+| `PostNL account Parcel <barcode>` | Canonical status of a single incoming shipment |
+| `PostNL account Next delivery` | Earliest expected delivery datetime |
+| `PostNL account En route to PostNL Point` | Active incoming parcels destined for a PostNL Point pickup location |
+| `PostNL account Awaiting pickup` | Incoming parcels that are ready to collect at a PostNL Point |
+| `PostNL account Delivered parcels` | Recently delivered incoming parcels (configurable window) |
+| `PostNL account Outgoing parcels` | Number of active outgoing parcels |
+| `PostNL account Outgoing delivered parcels` | Recently delivered outgoing parcels (same configurable window) |
+| `PostNL account Letters` | Letters announced by PostNL's MyMail service over the last ~2 weeks; `unread` count and `letters` list on attributes |
+| `PostNL account Letter <title>` (image entity) | Scanned photo of a single announced letter, fetched with your token and served through Home Assistant. Attributes mirror the sensor's letter dict: `id`, `title`, `date`, `unread`. Removed once PostNL drops the letter, also when that happened while Home Assistant was down |
+| `PostNL account Deliveries` | Read-only calendar of expected deliveries, no extra API calls |
 
-A **`PostNL (account) Deliveries`** calendar entity is also created, showing
+A **`PostNL account Deliveries`** calendar entity is also created, showing
 expected delivery dates for active incoming parcels — read-only, no extra
 API calls, letters are not included.
 
-A **`PostNL (account) Refresh`** button entity forces an immediate poll,
+A **`PostNL account Refresh`** button entity forces an immediate poll,
 without waiting for the next scheduled interval.
 
 Every parcel exposed on a sensor attribute uses a carrier-agnostic shape:
