@@ -1926,6 +1926,17 @@ def test_map_observation_status_no_status_yet_2026_12_17():
     assert "K90" in _OBSERVATION_META_CODES
 
 
+def test_locker_reminder_keeps_parcel_at_pickup_point_2026_12_29():
+    """A27 reported as unknown (issue #73): a reminder, the parcel does not move."""
+    assert map_observation_status("A27") is None
+    assert "A27" in _OBSERVATION_META_CODES
+    observations = [
+        {"observationDate": "2026-12-28T10:00:00+01:00", "observationCode": "J23"},
+        {"observationDate": "2026-12-29T10:00:00+01:00", "observationCode": "A27"},
+    ]
+    assert derive_observation_status(observations) == ParcelStatus.AT_PICKUP_POINT
+
+
 def test_map_observation_status_received_by_postnl_variant_2026_09_18():
     """C02 reported as unknown (issue #23): variant of B01."""
     assert map_observation_status("C02") == ParcelStatus.IN_TRANSIT

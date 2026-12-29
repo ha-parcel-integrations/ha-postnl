@@ -158,6 +158,7 @@ _OBSERVATION_META_CODES: frozenset[str] = frozenset(
         "A19",  # ETA gewijzigd
         "A24",  # herinnering 24 uur in pakketautomaat (locker variant of A25)
         "A25",  # reminderservice notificaties
+        "A27",  # herinnering 5 uur in pakketautomaat (locker variant of A25)
         "A44",  # e-mail met link naar track&trace verzonden (notification)
         "A65",  # zending herpland (planning change)
         "A94",  # zelf bezorging gewijzigd
