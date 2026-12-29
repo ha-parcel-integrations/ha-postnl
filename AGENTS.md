@@ -1,7 +1,7 @@
 # Working in this repository
 
 Home Assistant custom integration for PostNL parcel tracking **plus MyMail
-letters and per-letter image entities**. Distributed via HACS; not part of HA
+letters and per-letter image entities**. Distributed via the Marketplace; not part of HA
 core. **Silver** quality tier, minimum HA `2025.12.0`. A **fork** of
 `arjenbos/ha-postnl`. Three APIs behind one bearer token.
 

@@ -438,7 +438,7 @@ polling** above).
 
 ## Fork / upstream relationship
 
-Fork of [`arjenbos/ha-postnl`](https://github.com/arjenbos/ha-postnl). HACS
+Fork of [`arjenbos/ha-postnl`](https://github.com/arjenbos/ha-postnl). Marketplace
 releases ship from this fork; fixes that also apply upstream are filed as
 separate PRs against `arjenbos/main`.
 

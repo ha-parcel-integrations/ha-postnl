@@ -3,10 +3,10 @@
 # created and removed by the integration as letters come and go. This
 # snippet filters on integration and domain, so it works in any
 # language, and uses
-# `custom:auto-entities` (HACS) to discover them automatically, so the
+# `custom:auto-entities` (Marketplace) to discover them automatically, so the
 # grid keeps itself in sync without you having to list entities by hand.
 #
-# Requires the `custom:auto-entities` card from HACS:
+# Requires the `custom:auto-entities` card from the Marketplace:
 # https://github.com/thomasloven/lovelace-auto-entities
 #
 # Tweak `columns`, `aspect_ratio` and the `count` under `sort` to taste.
