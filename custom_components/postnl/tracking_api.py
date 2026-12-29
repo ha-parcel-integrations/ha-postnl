@@ -5,7 +5,7 @@ the postcode. The answer carries the same ``colli`` shape the account path
 reads, so ``parcels.py`` maps both. A code PostNL does not know is not an
 error; :meth:`PostNLTrackingAPI.colli` returns ``None`` for it.
 
-Every call goes to jouw.postnl.nl (see CLAUDE.md); the country is part of the
+Every call goes to jouw.postnl.nl (see AGENTS.md); the country is part of the
 lookup only. The endpoint itself is documented in carrier-research.
 """
 
@@ -72,7 +72,7 @@ def public_url(barcode: str, country: str, postal_code: str) -> str:
 class PostNLTrackingAPI:
     """Anonymous Track & Trace lookups, one ``requests.Session`` per client."""
 
-    # (connect, read) — requests has no session-level default (see CLAUDE.md).
+    # (connect, read) — requests has no session-level default (see AGENTS.md).
     timeout: tuple[int, int] = (10, 30)
 
     def __init__(self) -> None:

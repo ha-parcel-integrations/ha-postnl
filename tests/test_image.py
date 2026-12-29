@@ -276,7 +276,7 @@ async def test_async_image_refreshes_token_before_fetch():
     # directly, so a bearer token that expired between polls (default poll
     # interval 30 min; PostNL's own access tokens are not guaranteed to live
     # that long) produced a 401 on every fetch until the next poll happened to
-    # refresh it — see CLAUDE.md and PostNLCoordinator.async_get_jouw_api.
+    # refresh it — see AGENTS.md and PostNLCoordinator.async_get_jouw_api.
     coordinator = _coordinator([_letter("L1", image_url="https://example.com/img")])
     img, hass = _make_image(coordinator, letter_id="L1")
     hass.async_add_executor_job = AsyncMock(return_value=(b"fresh", "image/png"))

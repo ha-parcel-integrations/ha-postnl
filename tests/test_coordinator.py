@@ -2559,7 +2559,7 @@ async def test_async_get_jouw_api_builds_client_on_first_call(hass):
 
 async def test_async_get_jouw_api_reuses_client_when_token_unchanged(hass):
     # Regression guard for the "API clients are reused across polls" rule in
-    # CLAUDE.md — a client each carries its own requests.Session connection
+    # AGENTS.md — a client each carries its own requests.Session connection
     # pool, so rebuilding on every on-demand image fetch would leak one per
     # fetch instead of reusing the poll cycle's.
     coordinator, _ = _make_auth_coordinator(hass)

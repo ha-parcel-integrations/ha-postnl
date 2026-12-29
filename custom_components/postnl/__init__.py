@@ -94,7 +94,7 @@ async def _async_setup_tracking(hass: HomeAssistant, entry: PostNLConfigEntry) -
     entry.runtime_data = PostNLData(
         auth=None, coordinator=coordinator, userinfo=hub_userinfo(entry)
     )
-    # First refresh before forwarding, as for the account (see CLAUDE.md).
+    # First refresh before forwarding, as for the account (see AGENTS.md).
     await coordinator.contents_store.async_load()
     await coordinator.async_config_entry_first_refresh()
 

@@ -212,7 +212,7 @@ class PostNLLetterImage(CoordinatorEntity[PostNLCoordinator], ImageEntity):
             # interval is 30 minutes; PostNL's own access tokens do not
             # necessarily live that long). Ensure it is current before the
             # fetch instead of trusting whatever the coordinator last cached,
-            # or this 401s. See CLAUDE.md — do not read
+            # or this 401s. See AGENTS.md — do not read
             # ``self.coordinator.jouw_api`` directly here.
             jouw_api = await self.coordinator.async_get_jouw_api()
             image_bytes, content_type = await self.hass.async_add_executor_job(
