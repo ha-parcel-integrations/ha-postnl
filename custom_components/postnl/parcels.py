@@ -121,13 +121,18 @@ _OBSERVATION_CODE_MAP: dict[str, ParcelStatus] = {
     "K01": ParcelStatus.IN_TRANSIT,  # sorry, bezorgmoment is bijgewerkt (delay, variant of G01/G05/T04)
     "J14": ParcelStatus.IN_TRANSIT,  # sorry, bezorgmoment is bijgewerkt (variant of K01)
     "K70": ParcelStatus.IN_TRANSIT,  # bezorging niet gelukt, pakket gaat naar PostNL-punt
+    "J42": ParcelStatus.IN_TRANSIT,  # geen plek in de pakketautomaat (locker counterpart of J39)
     "T04": ParcelStatus.IN_TRANSIT,  # bezorgmoment bijgewerkt (delay)
     "T02": ParcelStatus.IN_TRANSIT,  # sorry, bezorgmoment is bijgewerkt (variant of K01)
     "V06": ParcelStatus.IN_TRANSIT,  # door drukte duurt de bezorging wat langer (variant of G03)
+    # --- Exception: stands until the next milestone ---
+    "K95": ParcelStatus.PROBLEM,  # zending niet verwerkbaar door operator
+    "R20": ParcelStatus.PROBLEM,  # barcode niet leesbaar of adres onbekend
     # --- Returning to the sender ---
     "H04": ParcelStatus.RETURNING,  # pakket is beschadigd, gaat retour afzender
     # --- Out for delivery ---
     "J05": ParcelStatus.OUT_FOR_DELIVERY,  # bezorger is onderweg
+    "S02": ParcelStatus.OUT_FOR_DELIVERY,  # bezorger is onderweg (variant of J05)
     # --- At a pickup point ---
     "I08": ParcelStatus.AT_PICKUP_POINT,  # zending beschikbaar op PostNL-punt
     "J02": ParcelStatus.AT_PICKUP_POINT,  # ligt klaar bij PostNL-punt
@@ -177,6 +182,7 @@ _OBSERVATION_META_CODES: frozenset[str] = frozenset(
         "P21",  # zending kan niet in brievenbus (delivery method changes, parcel does not move)
         "R31",  # brievenbuspakje afgekeurd op afmetingen (no longer a letterbox parcel, parcel does not move)
         "P02",  # "leeg" placeholder (variant of K33)
+        "P04",  # "leeg" placeholder (variant of K33)
         "P06",  # "leeg" placeholder (variant of K33)
     }
 )

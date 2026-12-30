@@ -2052,6 +2052,31 @@ def test_map_observation_status_not_offered_and_empty_2026_11_19(caplog):
     assert "issues/new" not in caplog.text
 
 
+def test_map_observation_status_live_catalogue_2026_12_30(caplog):
+    """P04, S02, R20, K95 and J42 reported as unknown (issue #76)."""
+    assert map_observation_status("S02") == ParcelStatus.OUT_FOR_DELIVERY
+    assert map_observation_status("J42") == ParcelStatus.IN_TRANSIT
+    assert map_observation_status("R20") == ParcelStatus.PROBLEM
+    assert map_observation_status("K95") == ParcelStatus.PROBLEM
+    assert map_observation_status("P04", "leeg") is None
+    assert "P04" in _OBSERVATION_META_CODES
+    assert "issues/new" not in caplog.text
+
+
+@pytest.mark.parametrize("code", ["R20", "K95"])
+def test_exception_code_clears_on_the_next_milestone(code):
+    """An exception survives a meta event and ends at the next movement."""
+    observations = [
+        {"observationDate": "2026-12-28T10:00:00+01:00", "observationCode": code},
+        {"observationDate": "2026-12-28T11:00:00+01:00", "observationCode": "A19"},
+    ]
+    assert derive_observation_status(observations) == ParcelStatus.PROBLEM
+    observations.append(
+        {"observationDate": "2026-12-28T12:00:00+01:00", "observationCode": "J01"}
+    )
+    assert derive_observation_status(observations) == ParcelStatus.IN_TRANSIT
+
+
 def test_map_observation_status_meta_codes_are_silent_null(caplog):
     """Notification/admin codes are known → no movement status, no warning."""
     for code in (
