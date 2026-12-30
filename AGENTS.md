@@ -161,6 +161,9 @@ PostNL can fill. It is adopted **only** when it parses and sits inside
 **A late ETA takes its end from PostNL's expected window** (`expected_to`), only
 when the ETA has passed the planned window; otherwise the planned end stands.
 
+**Removing an account entry revokes its refresh token, best effort**: a failure
+logs one warning and never blocks the removal.
+
 **Milestone vs meta carry-forward — do not undo.** Only milestone codes carry a
 movement status; meta codes (ETA recalcs, enrichment) inherit the previous
 milestone's stage so the timeline never bounces backward. Baseline before the

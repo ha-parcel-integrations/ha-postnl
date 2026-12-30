@@ -15,10 +15,11 @@ from homeassistant.exceptions import (
     ConfigEntryNotReady,
     HomeAssistantError,
 )
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import requests
 import urllib3
 
-from .auth import AsyncConfigEntryAuth
+from .auth import TOKEN_ISSUER, AsyncConfigEntryAuth, PostNLAuth, PostNLAuthError
 from .const import (
     CONF_COUNTRY,
     CONF_POSTAL_CODE,
@@ -190,5 +191,18 @@ async def async_unload_entry(hass: HomeAssistant, entry: PostNLConfigEntry) -> b
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: PostNLConfigEntry) -> None:
-    """Delete the contents the user set for the removed entry."""
+    """Delete the entry's contents and end an account's login."""
     await ContentsStore(hass, entry.entry_id).async_remove()
+    if entry_source(entry) != SOURCE_ACCOUNT:
+        return
+    token = entry.data.get("token") or {}
+    refresh_token = token.get("refresh_token")
+    # A token from the retired login means nothing to the current one.
+    if not refresh_token or token.get("issuer") != TOKEN_ISSUER:
+        return
+    try:
+        await PostNLAuth.async_revoke(async_get_clientsession(hass), refresh_token)
+    except PostNLAuthError as err:
+        _LOGGER.warning(
+            "Could not end the PostNL login of entry %s: %s", entry.entry_id, err
+        )

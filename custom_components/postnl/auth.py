@@ -34,6 +34,9 @@ _AUDIENCE = "poa-profiles-api"
 # the retired login and cannot be used or refreshed here.
 TOKEN_ISSUER = "https://login.postnl.nl/"
 
+# Removing an entry waits for the sign-out, so it must not hang on it.
+_REVOKE_TIMEOUT = aiohttp.ClientTimeout(total=15)
+
 # The redirect chain after the password is short (one hop today); the cap only
 # stops a loop.
 _MAX_REDIRECTS = 8
@@ -266,6 +269,26 @@ class PostNLAuth:
                     "refresh_token": refresh_token,
                 },
             )
+
+    @staticmethod
+    async def async_revoke(session: aiohttp.ClientSession, refresh_token: str) -> None:
+        """End a login at PostNL, so its refresh token can't renew access."""
+        try:
+            async with session.post(
+                f"{_BASE}/oauth/revoke",
+                data={
+                    "client_id": _CLIENT_ID,
+                    "token": refresh_token,
+                    "token_type_hint": "refresh_token",
+                },
+                headers={"User-Agent": USER_AGENT},
+                timeout=_REVOKE_TIMEOUT,
+            ) as resp:
+                status = resp.status
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise PostNLAuthError("sign-out service unreachable") from err
+        if status != 200:
+            raise PostNLAuthError(f"sign-out refused (HTTP {status})")
 
     @staticmethod
     async def _token_request(session: aiohttp.ClientSession, data: dict) -> dict:

@@ -154,10 +154,9 @@ parcel-integrations suite, where the cadence is no longer a setting anywhere.
 ## Removal
 
 Standard HA removal applies: **Settings → Devices & Services →
-PostNL → ⋮ → Delete**. No PostNL-side cleanup is needed; deleting the
-config entry stops the polling. To revoke API access entirely, change
-your PostNL account password — the integration will trigger a re-auth
-notification, which you can then ignore.
+PostNL → ⋮ → Delete**. This stops the polling and ends an account's login
+at PostNL. If PostNL can't be reached at that moment, the log says so;
+change your PostNL account password to end the login yourself.
 
 ## Sensors
 

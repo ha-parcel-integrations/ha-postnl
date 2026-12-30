@@ -13,7 +13,9 @@ import hashlib
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import pytest
 
 from custom_components.postnl import auth as auth_module
@@ -758,3 +760,23 @@ class _AsyncContext:
 
     async def __aexit__(self, exc_type, exc, tb):
         return False
+
+
+# ---------------------------------------------------------------------------
+# async_revoke
+# ---------------------------------------------------------------------------
+
+
+async def test_revoke_sends_the_refresh_token(aioclient_mock, hass):
+    aioclient_mock.post("https://login.postnl.nl/oauth/revoke", status=200)
+    await PostNLAuth.async_revoke(async_get_clientsession(hass), "ref")
+    assert aioclient_mock.mock_calls[0][2]["token"] == "ref"
+
+
+@pytest.mark.parametrize(
+    "answer", [{"status": 401}, {"exc": aiohttp.ClientError()}, {"exc": TimeoutError()}]
+)
+async def test_revoke_failure_is_an_auth_error(aioclient_mock, hass, answer):
+    aioclient_mock.post("https://login.postnl.nl/oauth/revoke", **answer)
+    with pytest.raises(PostNLAuthError):
+        await PostNLAuth.async_revoke(async_get_clientsession(hass), "ref")

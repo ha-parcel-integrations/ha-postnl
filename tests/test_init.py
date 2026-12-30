@@ -5,11 +5,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 import requests
 
-from custom_components.postnl import PostNLData
-from custom_components.postnl.const import DOMAIN
+from custom_components.postnl import PostNLData, async_remove_entry
+from custom_components.postnl.auth import PostNLAuthError
+from custom_components.postnl.const import CONF_SOURCE, DOMAIN, SOURCE_TRACKING
 
 _ENTRY_DATA = {
     CONF_USERNAME: "user@example.com",
@@ -190,3 +192,36 @@ async def test_unload_entry_succeeds(hass):
         await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+_REVOKE = "custom_components.postnl.PostNLAuth.async_revoke"
+
+
+async def test_removing_an_account_ends_its_login(hass):
+    entry = _add_entry(hass)
+    with patch(_REVOKE, AsyncMock()) as revoke:
+        await async_remove_entry(hass, entry)
+    assert revoke.await_args.args[1] == "ref"
+
+
+async def test_a_failed_sign_out_is_only_logged(hass, caplog):
+    entry = _add_entry(hass)
+    with patch(_REVOKE, AsyncMock(side_effect=PostNLAuthError("down"))):
+        await async_remove_entry(hass, entry)
+    assert entry.entry_id in caplog.text
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {CONF_SOURCE: SOURCE_TRACKING},
+        {"token": {"refresh_token": "ref"}},  # from the retired login
+        {},
+    ],
+)
+async def test_removal_without_a_current_login_signs_nothing_out(hass, data):
+    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry.add_to_hass(hass)
+    with patch(_REVOKE, AsyncMock()) as revoke:
+        await async_remove_entry(hass, entry)
+    revoke.assert_not_awaited()
