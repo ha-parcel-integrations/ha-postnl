@@ -1937,6 +1937,22 @@ def test_locker_reminder_keeps_parcel_at_pickup_point_2026_12_29():
     assert derive_observation_status(observations) == ParcelStatus.AT_PICKUP_POINT
 
 
+def test_map_observation_status_sorted_at_sorting_centre_2026_12_30():
+    """J06 reported as unknown (issue #74): variant of J01."""
+    assert map_observation_status("J06") == ParcelStatus.IN_TRANSIT
+
+
+def test_second_reminder_keeps_parcel_at_pickup_point_2026_12_30():
+    """A26 reported as unknown (issue #74): a reminder, the parcel does not move."""
+    assert map_observation_status("A26") is None
+    assert "A26" in _OBSERVATION_META_CODES
+    observations = [
+        {"observationDate": "2026-12-28T10:00:00+01:00", "observationCode": "J02"},
+        {"observationDate": "2026-12-29T10:00:00+01:00", "observationCode": "A26"},
+    ]
+    assert derive_observation_status(observations) == ParcelStatus.AT_PICKUP_POINT
+
+
 def test_map_observation_status_received_by_postnl_variant_2026_09_18():
     """C02 reported as unknown (issue #23): variant of B01."""
     assert map_observation_status("C02") == ParcelStatus.IN_TRANSIT
