@@ -252,3 +252,16 @@ def test_api_close_releases_the_session():
     api = _api(_response({}))
     api.close()
     api.client.close.assert_called_once()
+
+
+def test_tracked_colli_names_its_pickup_point_and_expected_end():
+    colli = tracked_colli()
+    colli["deliveryAddressType"] = "ServicePoint"
+    colli["retailDeliveryLocation"] = {"locationName": "De Winkel"}
+    colli["routeInformation"]["expectedDeliveryTimeWindow"] = {
+        "startDateTime": "2026-05-22T13:30:00+02:00",
+        "endDateTime": "2026-05-22T14:00:00+02:00",
+    }
+    parcel = transform_tracked_colli("3S1", colli, url=None, include_history=False)
+    assert parcel["pickup_point"] == "De Winkel"
+    assert parcel["raw"]["expected_to"] == "2026-05-22T14:00:00+02:00"

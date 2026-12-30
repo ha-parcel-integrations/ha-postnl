@@ -142,7 +142,9 @@ the sole source again.
 `Europe/Amsterdam`) and are emptied at `at_pickup_point`, `returning` and
 `delivered`; `pickup` is the `ServicePoint` address type, else any observation
 that reached `at_pickup_point`, so it stays true once collected. `pickup_point`
-stays `None`: no payload field names the point yet. `next_delivery` skips a
+is the name in the colli's `retailDeliveryLocation` (pending until a real parcel
+shows it); a collected parcel costs one extra Track & Trace call, cached per
+barcode. `next_delivery` skips a
 parcel whose window has ended and the calendar shows a whole-day window as an
 all-day event.
 
@@ -155,6 +157,9 @@ PostNL can fill. It is adopted **only** when it parses and sits inside
 `[planned_from, planned_to]`, and the untouched window start stays on
 `raw.planned_from`. **Don't** split this into its own field, and don't "fix"
 `delivery_time_changed` firing on an ETA-only shift — that is intended.
+
+**A late ETA takes its end from PostNL's expected window** (`expected_to`), only
+when the ETA has passed the planned window; otherwise the planned end stands.
 
 **Milestone vs meta carry-forward — do not undo.** Only milestone codes carry a
 movement status; meta codes (ETA recalcs, enrichment) inherit the previous

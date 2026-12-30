@@ -65,10 +65,12 @@ KNOWN_CAPABILITIES = frozenset(
 # the comparison table on the docs site. Keep in lockstep with
 # normalize_parcel() in parcels.py: everything not listed here comes back as a
 # literal None there. PostNL is one of the suite's most complete carriers —
-# weight, dimensions, delivery window, url, and history are all populated;
-# pickup_point is the one gap, hard-coded None even though "pickup"
-# (delivery_address_type == "ServicePoint") is detected.
+# weight, dimensions, delivery window, url, and history are all populated.
 CAPABILITIES = frozenset({"weight", "dimensions", "delivery_window", "url", "history"})
+
+# Read, but not yet seen on a real parcel; the docs site shows "awaiting data".
+# Move it into CAPABILITIES once a parcel confirms it.
+PENDING_CAPABILITIES = frozenset({"pickup_point"})
 
 # The user-set parcel contents, the barcode the contents action is keyed on, and
 # the optional account it is limited to.

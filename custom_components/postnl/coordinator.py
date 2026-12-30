@@ -39,8 +39,10 @@ from .parcels import (
     _apply_delivered_filter,
     _extract_observations,
     build_history,
+    expected_window_end,
     is_placeholder_title,
     normalize_parcel,
+    retail_point_name,
     sort_parcels_by_ts,
 )
 
@@ -206,6 +208,9 @@ class PostNLCoordinator(DataUpdateCoordinator):
         # GraphQL title is a placeholder such as "0". Fetched at most once per
         # barcode, like the history above.
         self._delivered_sender_cache: dict[str, str | None] = {}
+        # barcode -> pickup point name for *delivered* pickup parcels, fetched
+        # at most once per barcode too.
+        self._delivered_point_cache: dict[str, str | None] = {}
         # Cached device id for this account, attached to every fired event so
         # device-trigger automations can filter to a specific PostNL account.
         # ``None`` until the device exists (i.e. the sensors are set up).
@@ -350,6 +355,11 @@ class PostNLCoordinator(DataUpdateCoordinator):
             self._delivered_sender_cache = {
                 k: v
                 for k, v in self._delivered_sender_cache.items()
+                if k in current_barcodes
+            }
+            self._delivered_point_cache = {
+                k: v
+                for k, v in self._delivered_point_cache.items()
                 if k in current_barcodes
             }
 
@@ -612,8 +622,9 @@ class PostNLCoordinator(DataUpdateCoordinator):
         history = build_history(_extract_observations(colli)) if colli else None
         if barcode:
             self._delivered_history_cache[barcode] = history
-            # Same call, so the shop name costs nothing extra here.
+            # Same call, so these cost nothing extra here.
             self._delivered_sender_cache[barcode] = _company_name(colli)
+            self._delivered_point_cache[barcode] = retail_point_name(colli)
         return history
 
     def _delivered_sender_company(self, shipment) -> str | None:
@@ -647,7 +658,36 @@ class PostNLCoordinator(DataUpdateCoordinator):
         company = _company_name(colli)
         if barcode:
             self._delivered_sender_cache[barcode] = company
+            self._delivered_point_cache[barcode] = retail_point_name(colli)
         return company
+
+    def _delivered_pickup_point(self, shipment) -> str | None:
+        """Fetch the pickup point's name for a collected parcel.
+
+        Only called for a parcel bound for a PostNL Point; the name must stay
+        filled after collection. Cached per barcode like the sender above, and
+        a failure is non-fatal and not cached, so the next poll retries.
+        """
+        barcode = shipment.get("barcode")
+        if not barcode:
+            return None
+        if barcode in self._delivered_point_cache:
+            return self._delivered_point_cache[barcode]
+        jouw_api = self.jouw_api
+        if jouw_api is None:
+            return None
+        try:
+            details = jouw_api.track_and_trace(shipment["key"])
+        except requests.exceptions.RequestException as exception:
+            _LOGGER.warning(
+                "Pickup point fetch failed for delivered shipment %s: %s",
+                shipment.get("key"),
+                exception,
+            )
+            return None
+        point = retail_point_name(details.get("colli", {}).get(barcode, {}))
+        self._delivered_point_cache[barcode] = point
+        return point
 
     async def transform_shipment(self, shipment) -> dict:
         """Transform a raw shipment into the canonical parcel shape."""
@@ -687,6 +727,11 @@ class PostNLCoordinator(DataUpdateCoordinator):
                     company = await self.hass.async_add_executor_job(
                         self._delivered_sender_company, shipment
                     )
+                pickup_point = None
+                if shipment.get("deliveryAddressType") == "ServicePoint":
+                    pickup_point = await self.hass.async_add_executor_job(
+                        self._delivered_pickup_point, shipment
+                    )
                 return normalize_parcel(
                     {
                         "key": shipment.get("key"),
@@ -706,6 +751,8 @@ class PostNLCoordinator(DataUpdateCoordinator):
                         "planned_from": None,
                         "planned_to": None,
                         "expected_datetime": None,
+                        "expected_to": None,
+                        "pickup_point": pickup_point,
                         "dimensions": None,
                     },
                     history=history,
@@ -832,6 +879,8 @@ class PostNLCoordinator(DataUpdateCoordinator):
                     "planned_from": planned_from,
                     "planned_to": planned_to,
                     "expected_datetime": expected_datetime,
+                    "expected_to": expected_window_end(colli),
+                    "pickup_point": retail_point_name(colli),
                     # Native PostNL dimensions (g + mm). Lives on the
                     # intermediate dict so it surfaces under ``raw`` for power
                     # users; ``normalize_parcel`` reads it and produces the

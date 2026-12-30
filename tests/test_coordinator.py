@@ -17,6 +17,7 @@ from custom_components.postnl.const import (
     HOT_INTERVAL_MINUTES,
     KNOWN_CAPABILITIES,
     MID_INTERVAL_MINUTES,
+    PENDING_CAPABILITIES,
     STAGGER_MINUTES,
     ParcelStatus,
 )
@@ -44,6 +45,7 @@ from custom_components.postnl.parcels import (
     map_observation_status,
     map_parcel_status,
     normalize_parcel,
+    retail_point_name,
     sort_parcels_by_ts,
 )
 
@@ -2628,9 +2630,83 @@ def test_capabilities_are_known_values():
     assert CAPABILITIES <= KNOWN_CAPABILITIES
 
 
-def test_capabilities_omit_pickup_point():
-    """PostNL never names the actual service point — pickup_point stays None."""
-    assert "pickup_point" not in CAPABILITIES
+def test_pending_capabilities_are_known_and_not_claimed():
+    assert PENDING_CAPABILITIES <= KNOWN_CAPABILITIES
+    assert not PENDING_CAPABILITIES & CAPABILITIES
+
+
+_POINT = {"locationName": " De Winkel ", "address": {"street": "Dorpsstraat"}}
+
+
+async def test_active_parcel_names_its_pickup_point(hass):
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace = MagicMock(
+        return_value={"colli": {"3SP": {"retailDeliveryLocation": _POINT}}}
+    )
+    shipment = {"key": "K", "barcode": "3SP", "title": "Shop", "delivered": False}
+    parcel = await coordinator.transform_shipment(
+        {**shipment, "deliveryAddressType": "ServicePoint"}
+    )
+    assert parcel["pickup_point"] == "De Winkel"
+    # A home delivery never gets one.
+    parcel = await coordinator.transform_shipment(
+        {**shipment, "deliveryAddressType": "Recipient"}
+    )
+    assert parcel["pickup"] is False
+    assert parcel["pickup_point"] is None
+
+
+async def test_collected_parcel_keeps_its_pickup_point_with_one_call(hass):
+    coordinator = _make_coordinator(hass)
+    api = MagicMock(
+        side_effect=[
+            requests.exceptions.ConnectionError("down"),
+            {"colli": {"3SP": {"retailDeliveryLocation": _POINT}}},
+        ]
+    )
+    coordinator.jouw_api.track_and_trace = api
+    shipment = {
+        "key": "K",
+        "barcode": "3SP",
+        "title": "Shop",
+        "delivered": True,
+        "deliveredTimeStamp": "2026-12-01T10:00:00+01:00",
+        "deliveryAddressType": "ServicePoint",
+    }
+    names = [
+        (await coordinator.transform_shipment(shipment))["pickup_point"]
+        for _ in range(3)
+    ]
+    assert names == [None, "De Winkel", "De Winkel"]
+    assert api.call_count == 2
+
+
+@pytest.mark.parametrize("location", [None, "x", {}, {"locationName": None}])
+def test_retail_point_name_survives_an_unusable_location(location):
+    assert retail_point_name({"retailDeliveryLocation": location}) is None
+
+
+@pytest.mark.parametrize(
+    ("expected_to", "planned_to"),
+    [
+        ("2026-11-24T20:55:00+01:00", "2026-11-24T20:55:00+01:00"),
+        # Not after the ETA, so it bounds nothing.
+        ("2026-11-24T20:30:00+01:00", "2026-11-24T23:59:59+01:00"),
+    ],
+)
+def test_late_eta_ends_at_the_expected_window(expected_to, planned_to):
+    parcel = normalize_parcel(
+        {
+            "barcode": "X",
+            "status_message": "Bezorger is onderweg",
+            "planned_from": "2026-11-24T18:25:00+01:00",
+            "planned_to": "2026-11-24T20:25:00+01:00",
+            "expected_datetime": "2026-11-24T20:40:00+01:00",
+            "expected_to": expected_to,
+        }
+    )
+    assert parcel["planned_from"] == "2026-11-24T20:40:00+01:00"
+    assert parcel["planned_to"] == planned_to
 
 
 async def test_failed_poll_drops_the_overnight_interval(hass):

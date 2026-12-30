@@ -451,9 +451,10 @@ def _delivery_window(parcel: dict) -> tuple[str | None, str | None]:
     field nobody consumes. The untouched window stays on ``raw``.
 
     The ETA follows the courier and leaves the fixed window when the route runs
-    ahead or late (#54): an early ETA keeps the window end, a late one replaces
-    it. Only an ETA on another day than the window (or an unparseable one) is
-    ignored.
+    ahead or late (#54): an early ETA keeps the window end. A late one leaves
+    the window behind, so the end comes from the expected window PostNL sends
+    beside the ETA, when that still lies ahead of it. Only an ETA on another
+    day than the window (or an unparseable one) is ignored.
     """
     planned_from = parcel.get("planned_from")
     planned_to = parcel.get("planned_to")
@@ -468,6 +469,9 @@ def _delivery_window(parcel: dict) -> tuple[str | None, str | None]:
     ):
         return planned_from, planned_to
     if expected > end:
+        expected_to = _parse_iso(parcel.get("expected_to"))
+        if expected_to is not None and expected_to > expected:
+            return parcel["expected_datetime"], parcel["expected_to"]
         return parcel["expected_datetime"], None
     return parcel["expected_datetime"], planned_to
 
@@ -661,7 +665,7 @@ def normalize_parcel(parcel: dict, *, history: list[dict] | None = None) -> dict
         "planned_from": planned_from,
         "planned_to": planned_to,
         "pickup": pickup,
-        "pickup_point": None,
+        "pickup_point": parcel.get("pickup_point") if pickup else None,
         "url": parcel.get("url"),
         "weight": weight_kg,
         "dimensions": canonical_dimensions,
@@ -684,6 +688,19 @@ def _party_name(
         if isinstance(value, str) and value.strip():
             return value.strip()
     return None
+
+
+def retail_point_name(colli: dict | None) -> str | None:
+    """Return the name of the PostNL Point or locker a colli is bound for."""
+    location = (colli or {}).get("retailDeliveryLocation")
+    name = location.get("locationName") if isinstance(location, dict) else None
+    return name.strip() or None if isinstance(name, str) else None
+
+
+def expected_window_end(colli: dict | None) -> str | None:
+    """Return the end of the window PostNL expects once the courier drives."""
+    route = (colli or {}).get("routeInformation") or {}
+    return (route.get("expectedDeliveryTimeWindow") or {}).get("endDateTime")
 
 
 def _colli_window(
@@ -749,6 +766,8 @@ def transform_tracked_colli(
             "planned_from": planned_from,
             "planned_to": planned_to,
             "expected_datetime": expected,
+            "expected_to": expected_window_end(colli),
+            "pickup_point": retail_point_name(colli),
             "dimensions": (colli.get("details") or {}).get("dimensions"),
         },
         history=build_history(observations) if include_history else None,

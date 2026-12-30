@@ -33,6 +33,7 @@ TO_REDACT = {
     "street",
     "houseNumber",
     "city",
+    "pickup_point",
     # A tracking hub's address and codes; its device name is the postcode.
     "postal_code",
     "tracking_code",
