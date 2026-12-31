@@ -198,7 +198,7 @@ Every parcel exposed on a sensor attribute uses a carrier-agnostic shape:
 | `raw_status` | string \| null | Original PostNL status description (a Dutch human-readable string) |
 | `delivered` | bool | Whether the parcel has been delivered |
 | `delivered_at` | ISO 8601 \| null | Delivery moment, if known |
-| `planned_from` | ISO 8601 \| null | Expected delivery window start. Once PostNL puts the parcel on a route it publishes a far narrower expected time inside that window (e.g. `20:20` within `19:45`–`21:45`); that value is used here when PostNL has one, so dashboards, the calendar and **Next delivery** show the sharper moment. The untouched window start stays available as `raw.planned_from`. |
+| `planned_from` | ISO 8601 \| null | Expected delivery window start. Once PostNL puts the parcel on a route it publishes a far narrower expected time inside that window (e.g. `20:20` within `19:45`–`21:45`); that value is used here when PostNL has one, so dashboards, the calendar and **Next delivery** show the sharper moment. The start of the window as first planned is available as `extra.planned_delivery_time_window_start`. |
 | `planned_to` | ISO 8601 \| null | Expected delivery window end; a single delivery time runs to the end of that day. Both planned values are empty once the parcel is at a PostNL Point, returning or delivered |
 | `pickup` | bool | Destined for a PostNL Point rather than a home address; stays true after collection |
 | `pickup_point` | string \| null | PostNL Point or locker name when `pickup` is true and PostNL names it |
@@ -206,7 +206,11 @@ Every parcel exposed on a sensor attribute uses a carrier-agnostic shape:
 | `weight` | float \| null | Parcel weight in kilograms. May be `null` for delivered parcels or when PostNL has not yet attached the data. |
 | `dimensions` | dict \| null | Parcel dimensions in centimeters: `{length, width, height, text}` where `text` is a pre-formatted `"L x W x H cm"` string. Same coverage as `weight`. |
 | `history` | list \| null | Ordered status timeline (oldest → newest), each entry `{timestamp, status, raw_status}`, capped to the most recent 20. `null` unless the **Parcel history** option is enabled — see [Options](#options). |
-| `raw` | dict | The original PostNL payload |
+| `raw` | dict | The original PostNL payload. Will be removed in a later major version |
+| `extra` | dict | Other useful fields from PostNL, such as the live expected time or whether the parcel is delayed; `{}` when there are none. [API fields](docs/api-fields.md) lists every field and what we do with it. Kept out of the recorder database |
+
+`raw` will be removed in a later major version, so move your dashboards and
+automations to `extra` ([announcement](https://github.com/orgs/ha-parcel-integrations/discussions/83)).
 
 Each announced letter is exposed as an `image` entity so the scan
 loads directly in dashboards and notifications. See

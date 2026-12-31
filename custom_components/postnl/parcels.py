@@ -23,6 +23,8 @@ from .const import (
     HISTORY_MAX_EVENTS,
     ParcelStatus,
 )
+from .extra_fields import FIELDS as SHIPMENT_FIELDS
+from .tracking_extra_fields import FIELDS as TRACKING_FIELDS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -610,7 +612,28 @@ def _sender(parcel: dict) -> str | None:
     return parcel.get("sender_company") or name or parcel.get("source_display_name")
 
 
-def normalize_parcel(parcel: dict, *, history: list[dict] | None = None) -> dict:
+def _extra(shipment: dict | None, colli: dict | None, status: ParcelStatus) -> dict:
+    """Return ``extra`` from the account list's and Track & Trace's own replies."""
+    extra = TRACKING_FIELDS.build_extra(colli or {})
+    live_eta = extra.pop("live_eta", None)
+    if status is ParcelStatus.OUT_FOR_DELIVERY and isinstance(live_eta, str):
+        moment = _moment(live_eta, UTC)
+        # ``_moment`` hands an aware time back in its own spelling.
+        if moment is not None and moment[2] == live_eta:
+            extra["live_eta"] = live_eta
+    if (colli or {}).get("isInternational") is not True:
+        extra.pop("international_status_phase", None)
+    # On a shared name the account list wins: ``pickup`` and ``raw`` read it too.
+    return {**extra, **SHIPMENT_FIELDS.build_extra(shipment or {})}
+
+
+def normalize_parcel(
+    parcel: dict,
+    *,
+    history: list[dict] | None = None,
+    shipment: dict | None = None,
+    colli: dict | None = None,
+) -> dict:
     """Wrap a transformed PostNL parcel in the canonical carrier-agnostic shape.
 
     Top-level keys follow the suite's parcel contract. The original
@@ -625,6 +648,9 @@ def normalize_parcel(parcel: dict, *, history: list[dict] | None = None) -> dict
     ``history`` is the optional per-parcel status timeline (opt-in option,
     default off → ``None``). It stays top-level so it survives the
     aggregator's ``strip_raw()`` and flows through unchanged.
+
+    ``shipment`` (account list) and ``colli`` (Track & Trace) are the replies
+    ``extra`` is built from; ``raw`` has already renamed and dropped fields.
     """
     status = map_parcel_status(parcel)
     # GraphQL can keep ``delivered: false`` and no timestamp while Track &
@@ -671,6 +697,7 @@ def normalize_parcel(parcel: dict, *, history: list[dict] | None = None) -> dict
         "dimensions": canonical_dimensions,
         "history": history,
         "raw": parcel,
+        "extra": _extra(shipment, colli, status),
     }
 
 
@@ -771,6 +798,7 @@ def transform_tracked_colli(
             "dimensions": (colli.get("details") or {}).get("dimensions"),
         },
         history=build_history(observations) if include_history else None,
+        colli=colli,
     )
 
 

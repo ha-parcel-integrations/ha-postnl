@@ -686,3 +686,13 @@ async def test_hub_diagnostics_redact_the_address_and_codes(hass):
     assert "2000" not in str(diagnostics["userinfo"])
     assert diagnostics["counts"]["receiver"] == 1
     assert diagnostics["counts"]["letters"] == 0
+
+
+async def test_a_field_the_hub_does_not_know_is_logged(hass, caplog):
+    fake = FakePostNL({ACTIVE: {**tracked_colli(), "brandNewDetail": "secret-1"}})
+
+    await _setup(hass, _hub(hass), fake)
+
+    [warning] = [r for r in caplog.records if "does not know yet" in r.getMessage()]
+    assert "brandNewDetail" in warning.getMessage()
+    assert "secret" not in warning.getMessage()

@@ -42,6 +42,7 @@ from .tracking_api import (
     normalize_barcode,
     public_url,
 )
+from .tracking_extra_fields import FIELDS as TRACKING_FIELDS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -131,6 +132,7 @@ class PostNLTrackingCoordinator(PostNLCoordinator):
                 _LOGGER.warning("PostNL Track & Trace failed for %s: %s", code, result)
                 continue
             if result is not None:
+                TRACKING_FIELDS.warn_unknown_fields(result)
                 self._colli_cache[code] = result
         if to_fetch and errors == len(to_fetch) and not self._colli_cache:
             raise UpdateFailed("PostNL Track & Trace is unreachable")

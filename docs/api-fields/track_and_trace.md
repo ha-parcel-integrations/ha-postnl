@@ -1,8 +1,5 @@
 # API fields: Tracking codes
 
-> The `extra` attribute is not in the integration yet. This list shows what it
-> will hold.
-
 Checked against one complete reply for a parcel on its way. Fields that were
 empty there have no confirmed type yet.
 
@@ -50,7 +47,7 @@ empty there have no confirmed type yet.
 | `extraAtHome` | not in it | not confirmed | no | – | No filled value seen yet |
 | `temporaryShipment` | not in it | not confirmed | no | – | No filled value seen yet |
 | `alerts` | not in it | list, only seen empty | no | – | No filled value seen yet |
-| `description` | not in it | string | `description` | – | The shipper's description of the parcel |
+| `description` | not in it | string | `customer_reference` | – | The sender's own reference, such as an order or customer number |
 | `identification` | not in it | string | no | – | Tracking code plus postcode: opens the parcel without signing in |
 | `partnerBarcode` | not in it | not confirmed | `partner_barcode` | – | Tracking code at a partner carrier |
 | `deliveryShipmentIdentification` | not in it | not confirmed | no | – | No filled value seen yet; an identifier like `identification` |
@@ -140,6 +137,7 @@ timeline.
 | Field | In `raw` as | Type | In `extra` as | Used by the integration for | Why |
 |---|---|---|---|---|---|
 | `analyticsInfo.shipmentStage` | not in it | string, such as `ReturnToSender` | `shipment_stage` | – | The stage of the shipment |
+| `analyticsInfo.features` | not in it | object | no | – | Personal: for the carrier's own page, and can hold your delivery preferences |
 | `analyticsInfo.inAdvancePeriod` | not in it | not confirmed | no | – | No filled value seen yet |
 | `analyticsInfo.reroutableType` | not in it | not confirmed | no | – | No filled value seen yet |
 
@@ -241,14 +239,6 @@ An object: only holds the flag below.
 | Field | In `raw` as | Type | In `extra` as | Used by the integration for | Why |
 |---|---|---|---|---|---|
 | `analyticsInfo.validationStatusInfo.isValidated` | not in it | boolean | no | – | Says whether your account is verified |
-
-## `analyticsInfo.features`
-
-An object: features of the carrier's page.
-
-| Field | In `raw` as | Type | In `extra` as | Used by the integration for | Why |
-|---|---|---|---|---|---|
-| `analyticsInfo.features.none` | not in it | string | no | – | For the carrier's own page |
 
 ## `analyticsInfo.productOptions`
 

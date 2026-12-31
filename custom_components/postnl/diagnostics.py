@@ -40,6 +40,17 @@ TO_REDACT = {
     "device_name",
 }
 
+# Only inside ``extra``: the sender's own reference, and the parcel's code at
+# a partner carrier. ``raw`` has no such keys.
+TO_REDACT_EXTRA = {"customer_reference", "partner_barcode"}
+
+
+def _redact_parcels(parcels: list[dict]) -> list[dict]:
+    return [
+        {**p, "extra": async_redact_data(p.get("extra", {}), TO_REDACT_EXTRA)}
+        for p in async_redact_data(parcels, TO_REDACT)
+    ]
+
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: PostNLConfigEntry
@@ -67,17 +78,9 @@ async def async_get_config_entry_diagnostics(
             "delivered_sender": len(coordinator.delivered_sender or []),
             "letters": len(coordinator.letters or []),
         },
-        "receiver": async_redact_data(
-            (coordinator.data or {}).get("receiver", []), TO_REDACT
-        ),
-        "sender": async_redact_data(
-            (coordinator.data or {}).get("sender", []), TO_REDACT
-        ),
-        "delivered_receiver": async_redact_data(
-            coordinator.delivered_receiver or [], TO_REDACT
-        ),
-        "delivered_sender": async_redact_data(
-            coordinator.delivered_sender or [], TO_REDACT
-        ),
+        "receiver": _redact_parcels((coordinator.data or {}).get("receiver", [])),
+        "sender": _redact_parcels((coordinator.data or {}).get("sender", [])),
+        "delivered_receiver": _redact_parcels(coordinator.delivered_receiver or []),
+        "delivered_sender": _redact_parcels(coordinator.delivered_sender or []),
         "letters": async_redact_data(coordinator.letters or [], TO_REDACT),
     }

@@ -1,8 +1,5 @@
 # API fields: Account parcels
 
-> The `extra` attribute is not in the integration yet. This list shows what it
-> will hold.
-
 A parcel from your account is put together from two replies. The account list
 says which parcels you have and holds only the fields the integration asks for.
 Track & Trace holds the details of each parcel. For a delivered parcel Track &
@@ -22,7 +19,7 @@ Trace is only read when something from it is needed, such as the parcel history.
 | `sourceAccountId` | not in it | string | no | – | Personal: the account that shares the parcel with you |
 | `detailsUrl` | `url` | string | no | `url` | Opens without signing in |
 | `shipmentType` | `shipment_type` | string: `Parcel`, `LetterboxParcel` | `shipment_type` | – | Tells a letterbox parcel from a normal parcel |
-| `deliveryAddressType` | `delivery_address_type` | string: `Recipient`, `ServicePoint`, `Rerouted` | `delivery_address_type` | `pickup` | Whether the parcel goes to an address or a pickup point, or was sent on to another place |
+| `deliveryAddressType` | `delivery_address_type` | string: `Recipient`, `Neighbour`, `ServicePoint`, `Rerouted` | `delivery_address_type` | `pickup` | Whether the parcel goes to an address or a pickup point, was sent on to another place or was left with a neighbour |
 | `delivered` | `delivered` | boolean | no | `delivered`, `status` | Already in `delivered` |
 | `deliveredTimeStamp` | `delivery_date` | string, a time without offset | no | `delivered_at` | Already in `delivered_at` |
 | `deliveryWindowFrom` | `planned_from` | string, a time without offset | no | `planned_from` | Already in `planned_from` |
@@ -79,7 +76,7 @@ empty there have no confirmed type yet.
 | `extraAtHome` | not in it | not confirmed | no | – | No filled value seen yet |
 | `temporaryShipment` | not in it | not confirmed | no | – | No filled value seen yet |
 | `alerts` | not in it | list, only seen empty | no | – | No filled value seen yet |
-| `description` | not in it | string | `description` | – | The shipper's description of the parcel |
+| `description` | not in it | string | `customer_reference` | – | The sender's own reference, such as an order or customer number |
 | `identification` | not in it | string | no | – | Tracking code plus postcode: opens the parcel without signing in |
 | `partnerBarcode` | not in it | not confirmed | `partner_barcode` | – | Tracking code at a partner carrier |
 | `deliveryShipmentIdentification` | not in it | not confirmed | no | – | No filled value seen yet; an identifier like `identification` |
@@ -169,6 +166,7 @@ timeline.
 | Field | In `raw` as | Type | In `extra` as | Used by the integration for | Why |
 |---|---|---|---|---|---|
 | `analyticsInfo.shipmentStage` | not in it | string, such as `ReturnToSender` | `shipment_stage` | – | The stage of the shipment |
+| `analyticsInfo.features` | not in it | object | no | – | Personal: for the carrier's own page, and can hold your delivery preferences |
 | `analyticsInfo.inAdvancePeriod` | not in it | not confirmed | no | – | No filled value seen yet |
 | `analyticsInfo.reroutableType` | not in it | not confirmed | no | – | No filled value seen yet |
 
@@ -270,14 +268,6 @@ An object: only holds the flag below.
 | Field | In `raw` as | Type | In `extra` as | Used by the integration for | Why |
 |---|---|---|---|---|---|
 | `analyticsInfo.validationStatusInfo.isValidated` | not in it | boolean | no | – | Says whether your account is verified |
-
-### `analyticsInfo.features`
-
-An object: features of the carrier's page.
-
-| Field | In `raw` as | Type | In `extra` as | Used by the integration for | Why |
-|---|---|---|---|---|---|
-| `analyticsInfo.features.none` | not in it | string | no | – | For the carrier's own page |
 
 ### `analyticsInfo.productOptions`
 

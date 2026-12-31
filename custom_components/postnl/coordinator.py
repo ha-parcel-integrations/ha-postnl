@@ -8,6 +8,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 import hashlib
 import logging
+from typing import Any
 
 from gql.transport.exceptions import TransportError
 from homeassistant.config_entries import ConfigEntry
@@ -32,6 +33,7 @@ from .const import (
     ParcelStatus,
 )
 from .contents import ContentsStore, normalize_code
+from .extra_fields import FIELDS as SHIPMENT_FIELDS
 from .graphql import PostNLGraphql
 from .jouw_api import PostNLJouwAPI
 from .letters import extract_letters
@@ -45,6 +47,7 @@ from .parcels import (
     retail_point_name,
     sort_parcels_by_ts,
 )
+from .tracking_extra_fields import FIELDS as TRACKING_FIELDS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -211,6 +214,9 @@ class PostNLCoordinator(DataUpdateCoordinator):
         # barcode -> pickup point name for *delivered* pickup parcels, fetched
         # at most once per barcode too.
         self._delivered_point_cache: dict[str, str | None] = {}
+        # barcode -> Track & Trace reply of a *delivered* parcel, whichever of
+        # the three lookups above made it, so ``extra`` keeps its fields.
+        self._delivered_colli_cache: dict[str, dict] = {}
         # Cached device id for this account, attached to every fired event so
         # device-trigger automations can filter to a specific PostNL account.
         # ``None`` until the device exists (i.e. the sensors are set up).
@@ -360,6 +366,11 @@ class PostNLCoordinator(DataUpdateCoordinator):
             self._delivered_point_cache = {
                 k: v
                 for k, v in self._delivered_point_cache.items()
+                if k in current_barcodes
+            }
+            self._delivered_colli_cache = {
+                k: v
+                for k, v in self._delivered_colli_cache.items()
                 if k in current_barcodes
             }
 
@@ -589,6 +600,20 @@ class PostNLCoordinator(DataUpdateCoordinator):
             self.config_entry.options.get(CONF_INCLUDE_HISTORY, DEFAULT_INCLUDE_HISTORY)
         )
 
+    def _colli_from(self, details: dict[str, Any], barcode: str | None) -> Any:
+        """Pick the parcel out of a fresh Track & Trace reply."""
+        colli = details.get("colli", {}).get(barcode, {}) if barcode else {}
+        if colli:
+            TRACKING_FIELDS.warn_unknown_fields(colli)
+        return colli
+
+    def _delivered_colli(self, details: dict[str, Any], barcode: str | None) -> Any:
+        """Like ``_colli_from``, and keep the reply of a delivered parcel."""
+        colli = self._colli_from(details, barcode)
+        if barcode and colli:
+            self._delivered_colli_cache[barcode] = colli
+        return colli
+
     def _delivered_history(self, shipment) -> list[dict] | None:
         """Fetch a history timeline for a delivered shipment (opt-in only).
 
@@ -618,7 +643,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 exception,
             )
             return None
-        colli = details.get("colli", {}).get(shipment["barcode"], {})
+        colli = self._delivered_colli(details, shipment["barcode"])
         history = build_history(_extract_observations(colli)) if colli else None
         if barcode:
             self._delivered_history_cache[barcode] = history
@@ -654,7 +679,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 exception,
             )
             return None
-        colli = details.get("colli", {}).get(barcode, {}) if barcode else {}
+        colli = self._delivered_colli(details, barcode)
         company = _company_name(colli)
         if barcode:
             self._delivered_sender_cache[barcode] = company
@@ -685,7 +710,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 exception,
             )
             return None
-        point = retail_point_name(details.get("colli", {}).get(barcode, {}))
+        point = retail_point_name(self._delivered_colli(details, barcode))
         self._delivered_point_cache[barcode] = point
         return point
 
@@ -693,6 +718,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
         """Transform a raw shipment into the canonical parcel shape."""
         _LOGGER.debug("Updating %s", shipment.get("key"))
 
+        SHIPMENT_FIELDS.warn_unknown_fields(shipment)
         receiver_title = (shipment.get("receiverTitle") or "").strip() or None
         # ``title`` may arrive with a leading space, like ``receiverTitle``.
         title = (shipment.get("title") or "").strip() or None
@@ -756,6 +782,8 @@ class PostNLCoordinator(DataUpdateCoordinator):
                         "dimensions": None,
                     },
                     history=history,
+                    shipment=shipment,
+                    colli=self._delivered_colli_cache.get(shipment.get("barcode")),
                 )
 
             _LOGGER.debug(
@@ -792,9 +820,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug("No colli found for shipment %s.", shipment["key"])
                 _LOGGER.debug("Track and Trace response: %s", track_and_trace_details)
 
-            colli = track_and_trace_details.get("colli", {}).get(
-                shipment["barcode"], {}
-            )
+            colli = self._colli_from(track_and_trace_details, shipment["barcode"])
 
             status_message = "Unknown"
             planned_date = planned_from = planned_to = expected_datetime = None
@@ -888,6 +914,8 @@ class PostNLCoordinator(DataUpdateCoordinator):
                     "dimensions": native_dimensions,
                 },
                 history=history,
+                shipment=shipment,
+                colli=colli,
             )
             barcode = shipment.get("barcode")
             if barcode and colli:

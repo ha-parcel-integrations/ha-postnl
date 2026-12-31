@@ -175,6 +175,31 @@ degrades per parcel via `_parcel_cache` (pruned each poll), else GraphQL-only
 fields; `UpdateFailed` is the last resort. `_delivered_history` is non-fatal and
 cached per barcode, but **failures are not cached** so the next poll retries.
 
+**`extra` is an allowlist** next to `raw`, which stays unchanged until a later
+major version removes it. `extra_fields.py` (account list),
+`tracking_extra_fields.py` (Track & Trace) and `letter_extra_fields.py`
+(letters, nothing published, so letters carry no `extra`) place every known
+field in `EXTRA_FIELDS` or `WITHHELD_FIELDS`; `extra_common.py` does the work. A
+field about the parcel or its delivery is published, unless it is personal, a
+secret, only of use to the carrier, or already in a contract field. Codes that
+open or sign in to something and live coordinates never are. A field other
+carriers have too gets the shared name; one only this carrier has keeps its own
+in snake_case, with its value untouched. Empty fields are left out; one in
+neither set is logged once, by name only. Build `extra` from the carrier's
+replies, never from `raw`, which renames and drops fields. On the two names both
+replies have, the account list wins, as it does for `pickup`. A delivered parcel
+has the Track & Trace fields only when one of the existing lookups read them
+(`_delivered_colli_cache`); don't add a request for `extra`. The rules and the
+shared names are in
+[`EXTRA_FIELDS.md`](https://github.com/ha-parcel-integrations/.github/blob/main/EXTRA_FIELDS.md).
+
+**Keep `docs/api-fields.md` and `docs/api-fields/` current, in the same
+commit**, when PostNL sends a field or value we did not know, a field moves
+between the two sets or gets another name, the integration starts or stops using
+a field, or a real response confirms a type. A test compares the field names,
+the `extra` names and the headings. It does not notice a stale *Type*, *Used by*
+or *Why*, so check those yourself.
+
 **The user's `contents` overlay copies the parcel** (`_apply_contents`) — a parcel can be the `_parcel_cache` fallback, and mutating it would keep a cleared value alive. The carrier fills `contents` nowhere; `update_contents` is the only source.
 
 **Sensor cleanup is sensor-scoped**: filter `domain == "sensor"` before treating

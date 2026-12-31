@@ -259,7 +259,7 @@ class PostNLParcelSensor(CoordinatorEntity[PostNLCoordinator], SensorEntity):
     _attr_has_entity_name = True
     _attr_translation_key = "parcel"
     _attr_attribution = ATTRIBUTION
-    _unrecorded_attributes = frozenset({"raw", "history"})
+    _unrecorded_attributes = frozenset({"raw", "extra", "history"})
 
     def __init__(
         self,

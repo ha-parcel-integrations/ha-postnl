@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from .letter_extra_fields import FIELDS as LETTER_FIELDS
+
 _DUTCH_MONTHS = {
     "januari": 1,
     "februari": 2,
@@ -67,6 +69,7 @@ def extract_letters(payload: dict, *, today: datetime | None = None) -> list[dic
         for item in section.get("items") or []:
             if item.get("type") != "Letter":
                 continue
+            LETTER_FIELDS.warn_unknown_fields(item)
             title = item.get("title")
             letters.append(
                 {

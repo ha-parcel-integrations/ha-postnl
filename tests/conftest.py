@@ -5,7 +5,12 @@ import sys
 import pytest
 from pytest_homeassistant_custom_component.plugins import hass  # noqa: F401
 
-from custom_components.postnl import parcels
+from custom_components.postnl import (
+    extra_fields,
+    letter_extra_fields,
+    parcels,
+    tracking_extra_fields,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +29,8 @@ def reset_one_shot_warnings():
     """
     parcels._LOGGED_UNKNOWN_STATUSES.clear()
     parcels._LOGGED_UNKNOWN_OBSERVATION_CODES.clear()
+    for module in (extra_fields, tracking_extra_fields, letter_extra_fields):
+        module.FIELDS.logged.clear()
 
 
 if sys.platform == "win32":

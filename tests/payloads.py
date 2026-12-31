@@ -176,3 +176,43 @@ def registered_colli_be() -> dict:
             ]
         },
     }
+
+
+def shipment(*, delivered: bool = False, barcode: str = BARCODE) -> dict:
+    """An account-list shipment as GraphQL returns it, with invented values."""
+    return {
+        "__typename": "TrackedShipmentResultType",
+        "key": "K1",
+        "barcode": barcode,
+        "title": "Example Shop",
+        "creationDateTime": "2026-05-21T14:00:00+02:00",
+        "delivered": delivered,
+        "deliveredTimeStamp": "2026-05-22T13:15:00" if delivered else None,
+        "deliveryWindowFrom": None,
+        "deliveryWindowTo": None,
+        "deliveryWindowType": "ExampleWindow",
+        "detailsUrl": "https://example.com/parcel",
+        "shipmentType": "Parcel",
+        "receiverTitle": None,
+        "deliveryAddressType": "Recipient",
+        "sourceAccountId": None,
+        "sourceDisplayName": None,
+    }
+
+
+def detailed_colli() -> dict:
+    """``tracked_colli`` with the fields only ``extra`` reads, all invented."""
+    colli = tracked_colli()
+    colli.update(
+        {
+            "context": {"shipmentType": "LetterboxParcel"},
+            "deliveryAddressType": "ServicePoint",
+            "isDelayed": False,
+            "isInternational": True,
+            "internationalStatus": {"phase": "ReceivedByPostNl"},
+            "partnerBarcode": "EXAMPLE-PARTNER-1",
+            "description": "EXAMPLE-ORDER-1",
+        }
+    )
+    colli["sender"]["address"] = {"country": "NL", "street": "Example Street"}
+    return colli

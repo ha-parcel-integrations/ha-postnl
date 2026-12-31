@@ -32,6 +32,7 @@ CANONICAL_KEYS = [
     "dimensions",
     "history",
     "raw",
+    "extra",
 ]
 
 _AMS = ZoneInfo("Europe/Amsterdam")

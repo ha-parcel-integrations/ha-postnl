@@ -1,8 +1,5 @@
 # API fields
 
-> The `extra` attribute is not in the integration yet. This list shows what it
-> will hold.
-
 Every field we know of in the carrier's tracking response, what the integration
 uses it for, and whether it is in a parcel's `extra` attribute.
 

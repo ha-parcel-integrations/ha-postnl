@@ -21,6 +21,8 @@ custom_components/postnl/
 ├── graphql.py           PostNLGraphql — profile + shipment list
 ├── jouw_api.py          PostNLJouwAPI — Track & Trace, letters, image bytes
 ├── login_api.py         PostNLLoginAPI — userinfo
+├── extra_common.py      shared half of the `extra` field lists
+├── *extra_fields.py     published/withheld fields: account list, Track & Trace, letters
 ├── letters.py           pure MyMail letter parsing — no I/O, no HA objects
 ├── parcels.py           pure parcel mapping/normalization — no I/O, no HA objects
 ├── coordinator.py       poll cycle, caches, dynamic polling, event firing
@@ -360,7 +362,8 @@ Two constraints keep it honest:
   window is kept.
 
 Nothing is lost: `raw` is the untransformed intermediate dict, so the original
-window start remains as `raw.planned_from` alongside `raw.expected_datetime`.
+window start remains as `raw.planned_from` alongside `raw.expected_datetime`,
+and as `extra.planned_delivery_time_window_start` once the parcel is on a route.
 
 A consequence worth knowing: `postnl_parcel_delivery_time_changed` now also
 fires when PostNL only shifts its estimate within an unchanged window. That is
@@ -427,8 +430,8 @@ are deliberately **not** on the calendar.
 
 **Entities** use `has_entity_name` plus `translation_key` (no `_attr_name`),
 icons in `icons.json` and translated units. Device name is `"PostNL (<email>)"`.
-`_unrecorded_attributes` keeps parcel and letter lists — and `history` — out of
-the recorder.
+`_unrecorded_attributes` keeps parcel and letter lists — and `raw`, `extra` and
+`history` — out of the recorder.
 
 **Options flow** has no `entry.add_update_listener`; it calls
 `async_schedule_reload` on submit. This is the account-based half of the suite's
