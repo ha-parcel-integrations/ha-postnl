@@ -23,6 +23,7 @@ custom_components/postnl/
 ├── login_api.py         PostNLLoginAPI — userinfo
 ├── extra_common.py      shared half of the `extra` field lists
 ├── *extra_fields.py     published/withheld fields: account list, Track & Trace, letters
+├── raw_usage.py         repair issue for automations/scripts that read `raw`; goes with `raw`
 ├── letters.py           pure MyMail letter parsing — no I/O, no HA objects
 ├── parcels.py           pure parcel mapping/normalization — no I/O, no HA objects
 ├── coordinator.py       poll cycle, caches, dynamic polling, event firing

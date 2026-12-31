@@ -35,6 +35,7 @@ from .const import (
 from .contents import ContentsStore
 from .coordinator import PostNLCoordinator
 from .login_api import PostNLLoginAPI
+from .raw_usage import async_clear_raw_usage, async_watch_raw_usage
 from .services import async_setup_services, async_unload_services
 from .tracking_api import PostNLTrackingAPI
 from .tracking_coordinator import PostNLTrackingCoordinator
@@ -104,6 +105,7 @@ async def _async_setup_tracking(hass: HomeAssistant, entry: PostNLConfigEntry) -
     # refresh, which also restarts polling after the hub stopped.
     entry.async_on_unload(entry.add_update_listener(_async_hub_options_updated))
     async_setup_services(hass, hub=True)
+    async_watch_raw_usage(hass, entry, coordinator)
     return True
 
 
@@ -168,6 +170,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostNLConfigEntry) -> bo
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_setup_services(hass, hub=False)
+    async_watch_raw_usage(hass, entry, coordinator)
     return True
 
 
@@ -193,6 +196,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: PostNLConfigEntry) -> b
 async def async_remove_entry(hass: HomeAssistant, entry: PostNLConfigEntry) -> None:
     """Delete the entry's contents and end an account's login."""
     await ContentsStore(hass, entry.entry_id).async_remove()
+    if not any(
+        other.entry_id != entry.entry_id
+        for other in hass.config_entries.async_entries(DOMAIN)
+    ):
+        async_clear_raw_usage(hass)
     if entry_source(entry) != SOURCE_ACCOUNT:
         return
     token = entry.data.get("token") or {}

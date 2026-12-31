@@ -285,5 +285,11 @@
     "cannot_connect": {
       "message": "Impossible de joindre PostNL pour vérifier le numéro. Réessayez plus tard."
     }
+  },
+  "issues": {
+    "raw_usage": {
+      "title": "PostNL : passez de raw à extra",
+      "description": "L'attribut `raw` des colis PostNL sera supprimé dans une prochaine version majeure. Ces automatisations et scripts semblent l'utiliser :\n\n{items}\n\nUtilisez plutôt un attribut normal ou le nouvel attribut `extra`. Ce message disparaît dès que plus aucun d'entre eux n'utilise `raw`."
+    }
   }
 }

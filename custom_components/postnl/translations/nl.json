@@ -285,5 +285,11 @@
     "cannot_connect": {
       "message": "Kan PostNL niet bereiken om de trackingcode te controleren. Probeer het later opnieuw."
     }
+  },
+  "issues": {
+    "raw_usage": {
+      "title": "PostNL: stap over van raw naar extra",
+      "description": "Het attribuut `raw` van PostNL-pakketten verdwijnt in een latere hoofdversie. Deze automatiseringen en scripts lijken het te gebruiken:\n\n{items}\n\nGebruik in plaats daarvan een gewoon attribuut of het nieuwe attribuut `extra`. Deze melding verdwijnt zodra geen ervan `raw` nog gebruikt."
+    }
   }
 }

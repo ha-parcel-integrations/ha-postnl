@@ -285,5 +285,11 @@
     "cannot_connect": {
       "message": "Unable to reach PostNL to check the tracking code. Try again later."
     }
+  },
+  "issues": {
+    "raw_usage": {
+      "title": "PostNL: move from raw to extra",
+      "description": "The `raw` attribute of PostNL parcels will be removed in a later major version. These automations and scripts seem to read it:\n\n{items}\n\nUse a normal attribute or the new `extra` attribute instead. This message disappears once none of them reads `raw` anymore."
+    }
   }
 }

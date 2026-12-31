@@ -211,6 +211,9 @@ Every parcel exposed on a sensor attribute uses a carrier-agnostic shape:
 
 `raw` will be removed in a later major version, so move your dashboards and
 automations to `extra` ([announcement](https://github.com/orgs/ha-parcel-integrations/discussions/83)).
+Home Assistant shows a message under **Settings → System → Repairs** when an
+automation or script seems to read `raw`. It does not check dashboards, template
+sensors and custom cards.
 
 Each announced letter is exposed as an `image` entity so the scan
 loads directly in dashboards and notifications. See
