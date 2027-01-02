@@ -205,11 +205,12 @@ class PostNLConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            username = user_input[CONF_USERNAME].strip()
             token, errors = await self._do_login(user_input)
             if not errors:
-                await self.async_set_unique_id(user_input[CONF_USERNAME].lower())
+                await self.async_set_unique_id(self._existing_unique_id(username))
                 self._abort_if_unique_id_configured()
-                self._username = user_input[CONF_USERNAME]
+                self._username = username
                 self._password = user_input[CONF_PASSWORD]
                 self._token = token
                 return await self.async_step_delivered()
@@ -258,19 +259,20 @@ class PostNLConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            username = user_input[CONF_USERNAME].strip()
             token, errors = await self._do_login(user_input)
             if not errors:
                 # Guard against re-authenticating with a *different* PostNL
                 # account — the entry (and all its entities) belong to the
                 # original account's unique_id.
-                await self.async_set_unique_id(user_input[CONF_USERNAME].lower())
+                await self.async_set_unique_id(self._existing_unique_id(username))
                 self._abort_if_unique_id_mismatch()
                 reauth_entry = self._get_reauth_entry()
                 return self.async_update_reload_and_abort(
                     reauth_entry,
                     data={
                         **reauth_entry.data,
-                        CONF_USERNAME: user_input[CONF_USERNAME],
+                        CONF_USERNAME: username,
                         CONF_PASSWORD: user_input[CONF_PASSWORD],
                         "token": token,
                     },
@@ -281,6 +283,17 @@ class PostNLConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=_USER_SCHEMA,
             errors=errors,
         )
+
+    def _existing_unique_id(self, username: str) -> str:
+        """Return the unique id of an address, as an existing entry stores it.
+
+        Entries made before the address was stripped can still hold a space.
+        """
+        unique_id = username.lower()
+        for entry in self._async_current_entries():
+            if entry.unique_id and entry.unique_id.strip() == unique_id:
+                return entry.unique_id
+        return unique_id
 
     async def _do_login(self, user_input: dict) -> tuple[dict | None, dict[str, str]]:
         try:

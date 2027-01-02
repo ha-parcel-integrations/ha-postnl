@@ -236,7 +236,8 @@ user can report back.
 
 Reauth guards the account: `reauth_confirm` uses `async_set_unique_id` plus
 `_abort_if_unique_id_mismatch`, so a *different* account's credentials abort
-rather than silently rebinding.
+rather than silently rebinding. The address is stripped first; an older entry
+whose unique id still holds a space keeps that id and is matched without it.
 
 The config and reauth flows mirror the same split: `PostNLInvalidAuth` shows
 `invalid_auth` ("Invalid email or password"), `PostNLConnectionError` shows

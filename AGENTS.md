@@ -53,7 +53,8 @@ refused, and the password has no business going to a service that is down. The
 retryable group includes
 `PostNLConsentRequired` (a consent screen in the redirects, #51), which only gets
 its own form message. Reauth guards the account with
-`async_set_unique_id` + `_abort_if_unique_id_mismatch`.
+`async_set_unique_id` + `_abort_if_unique_id_mismatch`; the address is stripped,
+and `_existing_unique_id` still matches older entries stored with a space.
 
 **The login is the website's Universal Login — never go back to the
 tenant-path Hosted Login**: it still answers, but rejects accounts and

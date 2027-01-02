@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.data_entry_flow import FlowResultType
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.postnl.auth import (
@@ -370,3 +371,63 @@ async def test_options_flow_reloads_with_the_new_options(hass):
         }
     ]
     assert entry.state is ConfigEntryState.LOADED
+
+
+_WITH_SPACE = {**_USER_INPUT, CONF_USERNAME: f" {_USER_INPUT[CONF_USERNAME]} "}
+
+
+async def _submit_account(hass, user_input):
+    with patch(
+        "custom_components.postnl.config_flow.PostNLAuth.async_login",
+        new=AsyncMock(return_value=_TOKEN),
+    ):
+        result = await _start_account_flow(hass)
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input=user_input
+        )
+
+
+async def test_user_flow_strips_the_email_address(hass):
+    result = await _submit_account(hass, _WITH_SPACE)
+    assert result["step_id"] == "delivered"
+    flow = hass.config_entries.flow.async_get(result["flow_id"])
+    assert flow["context"]["unique_id"] == _USER_INPUT[CONF_USERNAME].lower()
+
+
+@pytest.mark.parametrize("stored_space", ["", " "])
+@pytest.mark.parametrize("user_input", [_USER_INPUT, _WITH_SPACE])
+async def test_a_space_does_not_make_it_another_account(hass, stored_space, user_input):
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=_USER_INPUT[CONF_USERNAME].lower() + stored_space,
+        data={**_USER_INPUT, "token": _TOKEN},
+    ).add_to_hass(hass)
+    result = await _submit_account(hass, user_input)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.parametrize("stored_space", ["", " "])
+async def test_reauth_accepts_the_address_with_or_without_a_space(hass, stored_space):
+    unique_id = _USER_INPUT[CONF_USERNAME].lower() + stored_space
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=unique_id, data={**_USER_INPUT, "token": _TOKEN}
+    )
+    entry.add_to_hass(hass)
+    with (
+        patch(
+            "custom_components.postnl.config_flow.PostNLAuth.async_login",
+            new=AsyncMock(return_value=_TOKEN),
+        ),
+        patch(
+            "homeassistant.config_entries.ConfigEntries.async_reload",
+            new=AsyncMock(return_value=True),
+        ),
+    ):
+        result = await entry.start_reauth_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input=_WITH_SPACE
+        )
+    assert result["reason"] == "reauth_successful"
+    assert entry.unique_id == unique_id
+    assert entry.data[CONF_USERNAME] == _USER_INPUT[CONF_USERNAME]
