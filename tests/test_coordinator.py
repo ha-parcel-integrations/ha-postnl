@@ -52,7 +52,13 @@ from custom_components.postnl.parcels import (
     sort_parcels_by_ts,
 )
 
-from .payloads import letter_sample, observations, sdui_payload, track_and_trace
+from .payloads import (
+    letter_sample,
+    observations,
+    sdui_payload,
+    shipment as shipment_sample,
+    track_and_trace,
+)
 
 # ---------------------------------------------------------------------------
 # _delivery_dt
@@ -2796,3 +2802,56 @@ def test_zero_measurements_are_missing_measurements():
     assert _convert_native_dimensions(
         {"weight": 500, "depth": 300, "width": 200, "height": 0}
     ) == (0.5, None)
+
+
+# ---------------------------------------------------------------------------
+# Whole polls over both directions
+# ---------------------------------------------------------------------------
+
+
+def _poll_coordinator(hass, *, receiver=(), sender=(), options=None):
+    """An account coordinator whose lists and replies a test can change."""
+    coordinator = PostNLCoordinator(hass, _polling_entry(hass, options or {}))
+    coordinator.jouw_api = MagicMock()
+    coordinator.jouw_api.letters.return_value = {}
+    coordinator.graphq_api = MagicMock()
+    coordinator.graphq_api.shipments.return_value = {
+        "trackedShipments": {
+            "receiverShipments": list(receiver),
+            "senderShipments": list(sender),
+        }
+    }
+    coordinator.async_get_jouw_api = AsyncMock(return_value=coordinator.jouw_api)
+    return coordinator
+
+
+async def test_delivered_sent_parcel_is_looked_up_once(hass):
+    coordinator = _poll_coordinator(
+        hass,
+        receiver=[shipment_sample(delivered=True, barcode="3SIN")],
+        sender=[shipment_sample(delivered=True, barcode="3SOUT")],
+        options={CONF_INCLUDE_HISTORY: True},
+    )
+    coordinator.jouw_api.track_and_trace.return_value = {
+        "colli": {
+            code: track_and_trace(code)["colli"][code] for code in ("3SIN", "3SOUT")
+        }
+    }
+    for _ in range(3):
+        await coordinator._async_update_data()
+    assert coordinator.jouw_api.track_and_trace.call_count == 2
+
+
+async def test_failed_lookup_keeps_the_status_of_a_sent_parcel(hass):
+    events = _capture(hass, "postnl_outgoing_parcel_status_changed")
+    coordinator = _poll_coordinator(hass, sender=[shipment_sample()])
+    coordinator.jouw_api.track_and_trace.side_effect = [
+        track_and_trace(),
+        requests.exceptions.ConnectionError("down"),
+        track_and_trace(),
+    ]
+    for _ in range(3):
+        data = await coordinator._async_update_data()
+        assert data["sender"][0]["status"] == ParcelStatus.OUT_FOR_DELIVERY
+    await hass.async_block_till_done()
+    assert events == []

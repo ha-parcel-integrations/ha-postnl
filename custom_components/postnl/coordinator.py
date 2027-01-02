@@ -348,7 +348,9 @@ class PostNLCoordinator(DataUpdateCoordinator):
             # Keep the fallback/history caches bounded to barcodes PostNL
             # still reports; anything older can never be needed again.
             current_barcodes = {
-                p.get("barcode") for p in data["receiver"] if p.get("barcode")
+                p["barcode"]
+                for p in data["receiver"] + data["sender"]
+                if p.get("barcode")
             }
             self._parcel_cache = {
                 k: v for k, v in self._parcel_cache.items() if k in current_barcodes
