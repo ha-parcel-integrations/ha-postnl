@@ -2859,6 +2859,20 @@ async def test_failed_lookup_keeps_the_status_of_a_sent_parcel(hass):
     assert events == []
 
 
+async def test_gone_parcels_leave_the_diagnostics_replies(hass):
+    coordinator = _poll_coordinator(hass, receiver=[shipment_sample()])
+    coordinator.jouw_api.track_and_trace.return_value = track_and_trace()
+    await coordinator._async_update_data()
+    assert coordinator.payloads == {
+        "shipments": [shipment_sample()],
+        "track_and_trace": [track_and_trace()["colli"][BARCODE]],
+    }
+
+    coordinator.graphq_api.shipments.return_value = {"trackedShipments": {}}
+    await coordinator._async_update_data()
+    assert coordinator.payloads == {"shipments": [], "track_and_trace": []}
+
+
 @pytest.mark.parametrize(
     "answer",
     [
@@ -2962,3 +2976,28 @@ async def test_parcel_rerouted_to_a_home_address_is_no_pickup(hass):
     assert underway["pickup"] is True
     parcel = await coordinator.transform_shipment(shipment_sample(delivered=True))
     assert parcel["pickup"] is False
+
+
+@pytest.mark.parametrize(
+    ("changes", "options"),
+    [
+        ({"delivered": False}, {}),
+        ({"delivered": True}, {CONF_INCLUDE_HISTORY: True}),
+        ({"delivered": True, "title": "0"}, {}),
+        ({"delivered": True, "deliveryAddressType": "ServicePoint"}, {}),
+    ],
+)
+async def test_warnings_leave_out_the_postcode(hass, caplog, changes, options):
+    coordinator = _make_coordinator(hass)
+    coordinator.config_entry.options = options
+    key = f"{BARCODE}-NL-1234AB"
+    coordinator.jouw_api.track_and_trace.side_effect = requests.exceptions.HTTPError(
+        f"500 Server Error for url: https://example.com/{key}?language=nl"
+    )
+    for _ in range(2):
+        await coordinator.transform_shipment(
+            {**shipment_sample(), "key": key, **changes}
+        )
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert any("500 Server Error" in message for message in warnings)
+    assert not any("1234AB" in message for message in warnings)

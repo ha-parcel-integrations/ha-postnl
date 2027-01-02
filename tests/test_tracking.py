@@ -686,6 +686,8 @@ async def test_hub_diagnostics_redact_the_address_and_codes(hass):
     assert "2000" not in str(diagnostics["userinfo"])
     assert diagnostics["counts"]["receiver"] == 1
     assert diagnostics["counts"]["letters"] == 0
+    [reply] = diagnostics["payloads"]["track_and_trace"]
+    assert reply["recipient"] == "**REDACTED**"
 
 
 async def test_a_field_the_hub_does_not_know_is_logged(hass, caplog):

@@ -215,6 +215,12 @@ a field, or a real response confirms a type. A test compares the field names,
 the `extra` names and the headings. It does not notice a stale *Type*, *Used by*
 or *Why*, so check those yourself.
 
+**Diagnostics hold the full redacted replies** (`coordinator.payloads`), because
+`extra` is a selection. People paste them in public issues, so a new field that
+can name a person, place or code goes in `TO_REDACT_PAYLOAD`. For the same
+reason no warning may show a shipment's `key`, which ends in the postcode: log
+the barcode, and the error text through `_without_postcode`.
+
 **The user's `contents` overlay copies the parcel** (`_apply_contents`) — a parcel can be the `_parcel_cache` fallback, and mutating it would keep a cleared value alive. The carrier fills `contents` nowhere; `update_contents` is the only source.
 
 **Sensor cleanup is sensor-scoped**: filter `domain == "sensor"` before treating

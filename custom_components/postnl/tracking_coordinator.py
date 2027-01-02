@@ -85,6 +85,11 @@ class PostNLTrackingCoordinator(PostNLCoordinator):
         """The hub's destination postcode."""
         return self.config_entry.options.get(CONF_POSTAL_CODE, "")
 
+    @property
+    def payloads(self) -> dict[str, list[dict]]:
+        """Return the full replies, for diagnostics only."""
+        return {"track_and_trace": list(self._colli_cache.values())}
+
     def fetch_colli(self, barcode: str) -> dict | None:
         """Look one code up for this hub's address (executor)."""
         return self.api.colli(barcode, self.country, self.postal_code)

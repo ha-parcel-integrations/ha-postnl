@@ -152,6 +152,13 @@ def _company_name(colli: dict | None) -> str | None:
     ).strip() or None
 
 
+def _without_postcode(exception: Exception, shipment: dict) -> str:
+    """Return the error text with the lookup key, which ends in the postcode, cut."""
+    text = str(exception)
+    key = shipment.get("key")
+    return text.replace(key, str(shipment.get("barcode"))) if key else text
+
+
 class PostNLCoordinator(DataUpdateCoordinator):
     """Coordinator for the postnl integration."""
 
@@ -220,6 +227,9 @@ class PostNLCoordinator(DataUpdateCoordinator):
         # barcode -> Track & Trace reply of a *delivered* parcel, whichever of
         # the three lookups above made it, so ``extra`` keeps its fields.
         self._delivered_colli_cache: dict[str, dict] = {}
+        # The full replies, for diagnostics only.
+        self._shipments: list[dict] = []
+        self._colli_replies: dict[str, dict] = {}
         # Cached device id for this account, attached to every fired event so
         # device-trigger automations can filter to a specific PostNL account.
         # ``None`` until the device exists (i.e. the sensors are set up).
@@ -245,6 +255,14 @@ class PostNLCoordinator(DataUpdateCoordinator):
     def current_tier_minutes(self) -> int | None:
         """Tier minutes computed on the last refresh (diagnostics only)."""
         return self._current_tier_minutes
+
+    @property
+    def payloads(self) -> dict[str, list[dict]]:
+        """Return the full replies, for diagnostics only: ``extra`` is a selection."""
+        return {
+            "shipments": self._shipments,
+            "track_and_trace": list(self._colli_replies.values()),
+        }
 
     def _device_id(self) -> str | None:
         """Resolve (and cache) this account's device id for event payloads.
@@ -325,6 +343,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
             tracked = shipments.get("trackedShipments") or {}
             receiver_shipments = tracked.get("receiverShipments") or []
             sender_shipments = tracked.get("senderShipments") or []
+            self._shipments = [*receiver_shipments, *sender_shipments]
             data["receiver"] = await asyncio.gather(
                 *(self.transform_shipment(shipment) for shipment in receiver_shipments)
             )
@@ -371,6 +390,9 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 k: v
                 for k, v in self._delivered_colli_cache.items()
                 if k in current_barcodes
+            }
+            self._colli_replies = {
+                k: v for k, v in self._colli_replies.items() if k in current_barcodes
             }
 
             # Incoming events over the full receiver list (active + delivered),
@@ -604,6 +626,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
         colli = (details.get("colli") or {}).get(barcode) if barcode else None
         if barcode and colli:
             TRACKING_FIELDS.warn_unknown_fields(colli)
+            self._colli_replies[barcode] = colli
         return colli
 
     def _delivered_colli(self, details: dict[str, Any], barcode: str | None) -> Any:
@@ -638,8 +661,8 @@ class PostNLCoordinator(DataUpdateCoordinator):
         except requests.exceptions.RequestException as exception:
             _LOGGER.warning(
                 "History fetch failed for delivered shipment %s: %s",
-                shipment.get("key"),
-                exception,
+                shipment.get("barcode"),
+                _without_postcode(exception, shipment),
             )
             return None
         colli = self._delivered_colli(details, shipment["barcode"])
@@ -674,8 +697,8 @@ class PostNLCoordinator(DataUpdateCoordinator):
         except requests.exceptions.RequestException as exception:
             _LOGGER.warning(
                 "Sender fetch failed for delivered shipment %s: %s",
-                shipment.get("key"),
-                exception,
+                shipment.get("barcode"),
+                _without_postcode(exception, shipment),
             )
             return None
         colli = self._delivered_colli(details, barcode)
@@ -705,8 +728,8 @@ class PostNLCoordinator(DataUpdateCoordinator):
         except requests.exceptions.RequestException as exception:
             _LOGGER.warning(
                 "Pickup point fetch failed for delivered shipment %s: %s",
-                shipment.get("key"),
-                exception,
+                shipment.get("barcode"),
+                _without_postcode(exception, shipment),
             )
             return None
         point = retail_point_name(self._delivered_colli(details, barcode))
@@ -814,14 +837,14 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 if cached is not None:
                     _LOGGER.warning(
                         "Track & Trace failed for shipment %s; reusing previous data: %s",
-                        shipment.get("key"),
-                        exception,
+                        barcode,
+                        _without_postcode(exception, shipment),
                     )
                     return cached
                 _LOGGER.warning(
                     "Track & Trace failed for shipment %s; using shipment fields only: %s",
-                    shipment.get("key"),
-                    exception,
+                    barcode,
+                    _without_postcode(exception, shipment),
                 )
                 track_and_trace_details = {}
 
@@ -926,9 +949,10 @@ class PostNLCoordinator(DataUpdateCoordinator):
             # Safety net for requests errors outside the targeted T&T catch.
             # Degrade to the last successful transform when we have one; only
             # fail the refresh when there is nothing to show for this parcel.
-            _LOGGER.exception(
-                "Error fetching Track and Trace details for shipment %s",
-                shipment.get("key"),
+            _LOGGER.error(
+                "Error fetching Track and Trace details for shipment %s: %s",
+                shipment.get("barcode"),
+                _without_postcode(exception, shipment),
             )
             barcode = shipment.get("barcode")
             cached = self._parcel_cache.get(barcode) if barcode else None

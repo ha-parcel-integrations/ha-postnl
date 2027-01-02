@@ -8,6 +8,8 @@ from custom_components.postnl.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 
+from .payloads import detailed_colli, shipment
+
 REDACTED = "**REDACTED**"
 
 
@@ -81,7 +83,7 @@ async def test_diagnostics_redacts_parcel_pii():
     assert parcel["receiver"] == REDACTED
     assert parcel["url"] == REDACTED
     assert parcel["contents"] == REDACTED
-    # Sender brand name is not PII; status is not PII either
+    # Status is not PII
     assert parcel["status_message"] == "ON_THE_WAY"
 
 
@@ -118,3 +120,57 @@ def test_to_redact_includes_pii_keys():
         "postalCode",
     ):
         assert key in TO_REDACT
+
+
+async def test_diagnostics_redacts_the_full_replies():
+    private = "PRIVATE"
+    colli = detailed_colli()
+    colli.update(
+        {
+            "barcode": private,
+            "identification": private,
+            "description": private,
+            "retailPickupBarcode": private,
+            "emailHash": private,
+            "sender": {"names": {"personName": private}},
+            "recipient": {"names": {"personName": private}},
+            "deliveryAddress": {"address": {"street": private}},
+            "retailDeliveryLocation": {"locationName": private},
+            "extraInformation": [{"text": private}],
+        }
+    )
+    listed = {
+        **shipment(),
+        "key": private,
+        "barcode": private,
+        "title": private,
+        "receiverTitle": private,
+        "sourceDisplayName": private,
+        "sourceAccountId": private,
+        "detailsUrl": private,
+    }
+    entry = _entry()
+    entry.runtime_data.coordinator.payloads = {
+        "shipments": [listed],
+        "track_and_trace": [colli],
+    }
+    result = await async_get_config_entry_diagnostics(MagicMock(), entry)
+    payloads = result["payloads"]
+    assert private not in str(payloads)
+    # What a bug report needs is still there.
+    assert payloads["shipments"][0]["shipmentType"] == "Parcel"
+    reply = payloads["track_and_trace"][0]
+    assert reply["isDelayed"] is False
+    assert (
+        reply["analyticsInfo"]["allObservations"]
+        == (colli["analyticsInfo"]["allObservations"])
+    )
+
+
+async def test_diagnostics_redacts_the_names_of_senders_and_housemates():
+    parcel = {"sender": "Jane", "raw": {"source_display_name": "John"}}
+    result = await async_get_config_entry_diagnostics(
+        MagicMock(), _entry(receiver=[parcel])
+    )
+    assert result["receiver"][0]["sender"] == REDACTED
+    assert result["receiver"][0]["raw"]["source_display_name"] == REDACTED
