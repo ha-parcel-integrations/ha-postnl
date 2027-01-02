@@ -60,8 +60,15 @@ class PostNLJouwAPI:
             self.base_url + "/api/trackAndTrace/" + key + "?language=nl",
             timeout=self.timeout,
         )
-
-        return response.json()
+        response.raise_for_status()
+        details = response.json()
+        # A code PostNL does not know has an empty ``colli``; without the key
+        # this is an error message, which must not pass for an answer.
+        if not isinstance(details, dict) or "colli" not in details:
+            raise requests.exceptions.InvalidJSONError(
+                "Track & Trace answered without parcel data"
+            )
+        return details
 
     def letters(self):
         """Return the MyMail letters overview."""

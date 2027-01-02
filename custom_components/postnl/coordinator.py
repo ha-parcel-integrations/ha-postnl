@@ -39,7 +39,9 @@ from .jouw_api import PostNLJouwAPI
 from .letters import extract_letters
 from .parcels import (
     _apply_delivered_filter,
+    _colli_window,
     _extract_observations,
+    _party_name,
     build_history,
     expected_window_end,
     is_placeholder_title,
@@ -319,21 +321,15 @@ class PostNLCoordinator(DataUpdateCoordinator):
             shipments = await self.hass.async_add_executor_job(graphq_api.shipments)
 
             _LOGGER.debug("Shipments fetched: %s", shipments)
-            receiver_shipments = [
-                self.transform_shipment(shipment)
-                for shipment in shipments.get("trackedShipments", {}).get(
-                    "receiverShipments", []
-                )
-            ]
-            data["receiver"] = await asyncio.gather(*receiver_shipments)
-
-            sender_shipments = [
-                self.transform_shipment(shipment)
-                for shipment in shipments.get("trackedShipments", {}).get(
-                    "senderShipments", []
-                )
-            ]
-            data["sender"] = await asyncio.gather(*sender_shipments)
+            tracked = shipments.get("trackedShipments") or {}
+            receiver_shipments = tracked.get("receiverShipments") or []
+            sender_shipments = tracked.get("senderShipments") or []
+            data["receiver"] = await asyncio.gather(
+                *(self.transform_shipment(shipment) for shipment in receiver_shipments)
+            )
+            data["sender"] = await asyncio.gather(
+                *(self.transform_shipment(shipment) for shipment in sender_shipments)
+            )
 
             data["receiver"] = sort_parcels_by_ts(
                 [_apply_contents(self.contents_store, p) for p in data["receiver"]],
@@ -604,8 +600,8 @@ class PostNLCoordinator(DataUpdateCoordinator):
 
     def _colli_from(self, details: dict[str, Any], barcode: str | None) -> Any:
         """Pick the parcel out of a fresh Track & Trace reply."""
-        colli = details.get("colli", {}).get(barcode, {}) if barcode else {}
-        if colli:
+        colli = (details.get("colli") or {}).get(barcode) if barcode else None
+        if barcode and colli:
             TRACKING_FIELDS.warn_unknown_fields(colli)
         return colli
 
@@ -823,6 +819,9 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug("Track and Trace response: %s", track_and_trace_details)
 
             colli = self._colli_from(track_and_trace_details, shipment["barcode"])
+            if not colli and (cached := self._parcel_cache.get(shipment["barcode"])):
+                # PostNL knew this parcel before; don't drop it to unknown.
+                return cached
 
             status_message = "Unknown"
             planned_date = planned_from = planned_to = expected_datetime = None
@@ -836,20 +835,10 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug(
                     "Colli details found for shipment %s: %s", shipment["key"], colli
                 )
-                if colli.get("routeInformation"):
-                    route_information = colli.get("routeInformation")
-                    planned_date = route_information.get("plannedDeliveryTime")
-                    planned_from = route_information.get(
-                        "plannedDeliveryTimeWindow", {}
-                    ).get("startDateTime")
-                    planned_to = route_information.get(
-                        "plannedDeliveryTimeWindow", {}
-                    ).get("endDateTime")
-                    expected_datetime = route_information.get("expectedDeliveryTime")
-                elif colli.get("eta"):
-                    planned_date = colli.get("eta", {}).get("start")
-                    planned_from = colli.get("eta", {}).get("start")
-                    planned_to = colli.get("eta", {}).get("end")
+                if colli.get("routeInformation") or colli.get("eta"):
+                    planned_date, planned_from, planned_to, expected_datetime = (
+                        _colli_window(colli)
+                    )
                 else:
                     planned_date = shipment.get("deliveryWindowFrom")
                     planned_from = shipment.get("deliveryWindowFrom")
@@ -858,9 +847,7 @@ class PostNLCoordinator(DataUpdateCoordinator):
                 status_message = (colli.get("statusPhase") or {}).get(
                     "message", "Unknown"
                 )
-                recipient_name = (
-                    colli.get("recipient", {}).get("names", {}).get("personName")
-                )
+                recipient_name = _party_name(colli.get("recipient"), ("personName",))
                 # The shop as the PostNL app shows it; ``normalize_parcel``
                 # uses it when the GraphQL title is a placeholder like "0".
                 sender_company = _company_name(colli)

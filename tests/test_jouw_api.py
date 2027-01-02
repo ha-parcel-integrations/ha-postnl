@@ -2,6 +2,9 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+import requests
+
 from custom_components.postnl.jouw_api import PostNLJouwAPI
 
 
@@ -54,3 +57,17 @@ def test_image_defaults_content_type_when_header_missing():
 
     _, content_type = client.image("https://example.com/img")
     assert content_type == "image/jpeg"
+
+
+def test_track_and_trace_raises_on_an_http_error():
+    client, response = _client_with_response(json_data={"colli": {}})
+    response.raise_for_status.side_effect = requests.exceptions.HTTPError("500")
+    with pytest.raises(requests.exceptions.HTTPError):
+        client.track_and_trace("3SABC-NL-1234AB")
+
+
+@pytest.mark.parametrize("answer", [{"message": "Internal error"}, ["x"]])
+def test_track_and_trace_refuses_an_answer_without_parcel_data(answer):
+    client, _ = _client_with_response(json_data=answer)
+    with pytest.raises(requests.exceptions.RequestException):
+        client.track_and_trace("3SABC-NL-1234AB")

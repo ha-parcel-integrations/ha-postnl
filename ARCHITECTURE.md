@@ -385,8 +385,14 @@ observations an hour, and only while the parcel is actually out for delivery.
 
 **One broken parcel no longer fails the refresh.** The active-path Track & Trace
 call degrades per parcel: reuse the last good transform from `_parcel_cache`
-(pruned each poll), else fall back to GraphQL-only fields. `UpdateFailed` is the
-last resort, for when there is nothing to show at all.
+(pruned each poll, against the receiver and sender lists together), else fall
+back to GraphQL-only fields. `UpdateFailed` is the last resort, for when there is
+nothing to show at all.
+
+An HTTP error and a JSON answer without `colli` both count as a failed call. An
+empty `colli` is different: that is how PostNL answers for a code it does not
+know, so for a delivered parcel it is cached like any other answer. An active
+parcel PostNL did know before keeps its previous data.
 
 **Delivered parcels get history too.** The delivered short-circuit makes the
 extra T&T call via `_delivered_history`. It is **non-fatal** — a

@@ -175,8 +175,10 @@ first milestone is `registered`. Unmapped codes stay `null` and do NOT carry
 forward. **A fixed status for ETA codes is wrong by construction.**
 
 **One broken parcel must not fail the refresh** — the active-path T&T call
-degrades per parcel via `_parcel_cache` (pruned each poll), else GraphQL-only
-fields; `UpdateFailed` is the last resort. `_delivered_history` is non-fatal and
+degrades per parcel via `_parcel_cache` (pruned each poll against **both**
+directions), else GraphQL-only
+fields; `track_and_trace` raises on an HTTP error and on JSON without `colli`,
+while an empty `colli` is PostNL's real answer for a code it does not know; `UpdateFailed` is the last resort. `_delivered_history` is non-fatal and
 cached per barcode, but **failures are not cached** so the next poll retries.
 
 **`extra` is an allowlist** next to `raw`, which stays unchanged until a later

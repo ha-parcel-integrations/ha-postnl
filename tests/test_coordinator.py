@@ -53,6 +53,7 @@ from custom_components.postnl.parcels import (
 )
 
 from .payloads import (
+    BARCODE,
     letter_sample,
     observations,
     sdui_payload,
@@ -2855,3 +2856,53 @@ async def test_failed_lookup_keeps_the_status_of_a_sent_parcel(hass):
         assert data["sender"][0]["status"] == ParcelStatus.OUT_FOR_DELIVERY
     await hass.async_block_till_done()
     assert events == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"trackedShipments": None},
+        {"trackedShipments": {"receiverShipments": None, "senderShipments": None}},
+    ],
+)
+async def test_null_shipment_lists_are_empty_lists(hass, answer):
+    coordinator = _poll_coordinator(hass)
+    coordinator.graphq_api.shipments.return_value = answer
+    assert await coordinator._async_update_data() == {"receiver": [], "sender": []}
+
+
+# ---------------------------------------------------------------------------
+# transform_shipment: odd replies
+# ---------------------------------------------------------------------------
+
+
+async def test_known_parcel_keeps_its_data_when_postnl_has_none(hass):
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace.side_effect = [
+        track_and_trace(),
+        {"colli": {}},
+        {"colli": None},
+    ]
+    good = await coordinator.transform_shipment(shipment_sample())
+    assert good["status"] == ParcelStatus.OUT_FOR_DELIVERY
+    for _ in range(2):
+        assert await coordinator.transform_shipment(shipment_sample()) == good
+
+
+@pytest.mark.parametrize(
+    "nulls",
+    [
+        {"recipient": None},
+        {"recipient": {"names": None}},
+        {"routeInformation": {"plannedDeliveryTimeWindow": None}},
+        {"eta": {"start": None}},
+    ],
+)
+async def test_null_objects_do_not_break_a_parcel(hass, nulls):
+    coordinator = _make_coordinator(hass)
+    reply = track_and_trace()
+    reply["colli"][BARCODE].update(nulls)
+    coordinator.jouw_api.track_and_trace.return_value = reply
+    parcel = await coordinator.transform_shipment(shipment_sample())
+    assert parcel["status"] == ParcelStatus.OUT_FOR_DELIVERY
+    assert parcel["planned_from"] is None
