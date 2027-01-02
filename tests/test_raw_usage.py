@@ -95,6 +95,7 @@ def test_text_that_does_not_read_raw(text):
     ("source", "found"),
     [
         ({"trigger": "event", "event_type": "postnl_parcel_registered"}, True),
+        ({"trigger": "event", "event_type": "postnl_outgoing_parcel_delivered"}, True),
         ({"trigger": "device", "domain": "postnl", "device_id": "1"}, True),
         ({"trigger": "state", "entity_id": _SENSOR}, True),
         ({"trigger": "event", "event_type": "other_parcel_registered"}, False),

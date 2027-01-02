@@ -46,6 +46,7 @@ def _reads_raw(config: Any, entity_ids: set[str]) -> bool:
         # A device trigger holds the bare domain, an event trigger the prefix.
         text == DOMAIN
         or f"{DOMAIN}_parcel_" in text
+        or f"{DOMAIN}_outgoing_parcel_" in text
         or any(entity_id in text for entity_id in entity_ids)
         for text in texts
     )
