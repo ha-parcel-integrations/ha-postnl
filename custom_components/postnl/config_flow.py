@@ -9,7 +9,6 @@ import logging
 import re
 from typing import Any
 
-import aiohttp
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryState,
@@ -24,7 +23,13 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 import voluptuous as vol
 
-from .auth import PostNLAuth, PostNLAuthError, PostNLConsentRequired, PostNLInvalidAuth
+from .auth import (
+    PostNLAuth,
+    PostNLAuthError,
+    PostNLConnectionError,
+    PostNLConsentRequired,
+    PostNLInvalidAuth,
+)
 from .const import (
     CONF_COUNTRY,
     CONF_DELIVERED_FILTER_AMOUNT,
@@ -289,6 +294,9 @@ class PostNLConfigFlow(ConfigFlow, domain=DOMAIN):
         except PostNLConsentRequired as err:
             _LOGGER.debug("PostNL login held for consent: %s", err)
             return None, {"base": "consent_required"}
+        except PostNLConnectionError as err:
+            _LOGGER.debug("PostNL connection error: %s", err)
+            return None, {"base": "cannot_connect"}
         except PostNLAuthError as err:
             # Not a credential rejection: a captcha, a rate limit, a bot
             # challenge in front of the login page, a changed login page. Saying
@@ -296,9 +304,6 @@ class PostNLConfigFlow(ConfigFlow, domain=DOMAIN):
             # credentials chasing the wrong thing (#46).
             _LOGGER.debug("PostNL login failed: %s", err)
             return None, {"base": "login_failed"}
-        except aiohttp.ClientError as err:
-            _LOGGER.debug("PostNL connection error: %s", err)
-            return None, {"base": "cannot_connect"}
         return token, {}
 
 

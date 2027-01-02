@@ -139,9 +139,10 @@ otherwise leak on every poll. Every client is built in the executor, never in th
 event loop: a new `requests.Session` imports urllib3 modules on first use, which
 HA reports as a blocking call (#71).
 
-`aiohttp.ClientError` is not caught in the coordinator (the coordinator wraps it
-automatically); `requests` errors *are* caught, because executor jobs re-raise
-them.
+`aiohttp` is only used by `auth.py`, which turns its network errors into
+`PostNLConnectionError`, so setup, polling and the config flow need no handling
+of their own. `requests` errors are caught in the coordinator, because executor
+jobs re-raise them.
 
 ### `async_get_jouw_api()` exists because of the image entity
 
@@ -174,6 +175,13 @@ onboarding the fork dropped.
 `check_and_refresh_token` **preserves the old refresh token** when PostNL's
 response omits a new one, and holds an `asyncio.Lock` with a re-check inside, so
 two callers never spend the same rotating token twice.
+
+**An outage skips the re-login.** When the token service can't be reached, times
+out or answers with something that is not JSON, `auth.py` raises
+`PostNLConnectionError` and `check_and_refresh_token` stops there with a
+retryable error. The refresh token was not refused, so sending the password
+would gain nothing. Without this, an expired token during an outage at startup
+left the entry in a setup error until the user reloaded it.
 
 **The auth-error split is load-bearing.** Only a definitive credential rejection
 (`PostNLInvalidAuth`) escalates to `ConfigEntryAuthFailed` and reauth. Every
@@ -231,7 +239,8 @@ Reauth guards the account: `reauth_confirm` uses `async_set_unique_id` plus
 rather than silently rebinding.
 
 The config and reauth flows mirror the same split: `PostNLInvalidAuth` shows
-`invalid_auth` ("Invalid email or password"), every other `PostNLAuthError`
+`invalid_auth` ("Invalid email or password"), `PostNLConnectionError` shows
+`cannot_connect`, every other `PostNLAuthError`
 shows `login_failed` ("PostNL could not complete the sign-in… try again").
 One subclass gets its own message: when the redirects after the password lead
 to a consent screen instead of back to the redirect URI, PostNL is holding the

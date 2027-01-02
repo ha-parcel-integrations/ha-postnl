@@ -1,7 +1,9 @@
 """Tests for the PostNL integration setup/unload entry points."""
 
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
@@ -225,3 +227,30 @@ async def test_removal_without_a_current_login_signs_nothing_out(hass, data):
     with patch(_REVOKE, AsyncMock()) as revoke:
         await async_remove_entry(hass, entry)
     revoke.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        aiohttp.ClientConnectionError("dns"),
+        TimeoutError(),
+        json.JSONDecodeError("x", "<html>", 0),
+    ],
+)
+async def test_setup_retries_when_the_token_service_is_down(hass, failure):
+    """An expired token during an outage must not need a manual reload."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="user@example.com",
+        data={**_ENTRY_DATA, "token": {**_ENTRY_DATA["token"], "expires_at": 0}},
+    )
+    entry.add_to_hass(hass)
+    session = MagicMock()
+    session.post.side_effect = failure
+    with patch("custom_components.postnl.auth.aiohttp.ClientSession") as client:
+        client.return_value.__aenter__.return_value = session
+        client.return_value.__aexit__.return_value = False
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    session.post.assert_called_once()
+    assert entry.state is ConfigEntryState.SETUP_RETRY

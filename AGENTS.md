@@ -47,7 +47,10 @@ callers never spend the same rotating token twice.
 it.** Only `PostNLInvalidAuth` (a definitive credential rejection) escalates to
 `ConfigEntryAuthFailed`/reauth. Every other `PostNLAuthError` (captcha,
 rate-limit, changed login page, network blip) → generic `HomeAssistantError` →
-retryable `UpdateFailed`/`ConfigEntryNotReady` — including
+retryable `UpdateFailed`/`ConfigEntryNotReady`. An unreachable login service is
+`PostNLConnectionError`, which skips the re-login: the refresh token was not
+refused, and the password has no business going to a service that is down. The
+retryable group includes
 `PostNLConsentRequired` (a consent screen in the redirects, #51), which only gets
 its own form message. Reauth guards the account with
 `async_set_unique_id` + `_abort_if_unique_id_mismatch`.

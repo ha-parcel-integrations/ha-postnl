@@ -2,7 +2,6 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import aiohttp
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.data_entry_flow import FlowResultType
@@ -10,6 +9,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.postnl.auth import (
     PostNLAuthError,
+    PostNLConnectionError,
     PostNLConsentRequired,
     PostNLInvalidAuth,
 )
@@ -117,7 +117,7 @@ async def test_user_flow_reports_pending_consent(hass):
 async def test_user_flow_cannot_connect(hass):
     with patch(
         "custom_components.postnl.config_flow.PostNLAuth.async_login",
-        new=AsyncMock(side_effect=aiohttp.ClientError("boom")),
+        new=AsyncMock(side_effect=PostNLConnectionError("boom")),
     ):
         result = await _start_account_flow(hass)
         result = await hass.config_entries.flow.async_configure(

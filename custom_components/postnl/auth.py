@@ -96,6 +96,10 @@ class PostNLConsentRequired(PostNLAuthError):
     """
 
 
+class PostNLConnectionError(PostNLAuthError):
+    """Raised when the login service can't be reached or answers nonsense."""
+
+
 class PostNLAuth:
     """OAuth2 session helper bound to a config entry."""
 
@@ -109,8 +113,11 @@ class PostNLAuth:
     async def async_login(self) -> dict:
         """Run the full PKCE login flow and return a token dict."""
         jar = aiohttp.CookieJar(unsafe=True)
-        async with aiohttp.ClientSession(cookie_jar=jar) as session:
-            return await self._login(session)
+        try:
+            async with aiohttp.ClientSession(cookie_jar=jar) as session:
+                return await self._login(session)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise PostNLConnectionError("login service unreachable") from err
 
     async def _login(self, session: aiohttp.ClientSession) -> dict:
         verifier, challenge = self._pkce_pair()
@@ -292,15 +299,21 @@ class PostNLAuth:
 
     @staticmethod
     async def _token_request(session: aiohttp.ClientSession, data: dict) -> dict:
-        async with session.post(
-            f"{_BASE}/oauth/token",
-            data=data,
-            headers={
-                "Content-Type": "application/x-www-form-urlencoded",
-                "User-Agent": USER_AGENT,
-            },
-        ) as resp:
-            token_data = await resp.json(content_type=None)
+        try:
+            async with session.post(
+                f"{_BASE}/oauth/token",
+                data=data,
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "User-Agent": USER_AGENT,
+                },
+            ) as resp:
+                token_data = await resp.json(content_type=None)
+        # ValueError: an outage answers with an HTML page instead of JSON.
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise PostNLConnectionError("token service unreachable") from err
+        if not isinstance(token_data, dict):
+            raise PostNLConnectionError("token service sent an unexpected answer")
 
         if "access_token" not in token_data:
             error = token_data.get("error_description") or token_data.get(
@@ -394,6 +407,10 @@ class AsyncConfigEntryAuth:
                         data={**self._entry.data, "token": new_token},
                     )
                     return new_token["access_token"]
+                except PostNLConnectionError as err:
+                    # The refresh token was not refused, and a re-login would
+                    # only send the password to a service that is down.
+                    raise HomeAssistantError("PostNL login unreachable") from err
                 except PostNLAuthError as err:
                     _LOGGER.debug(
                         "Token refresh failed, falling back to re-login: %s", err

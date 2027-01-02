@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 from contextlib import asynccontextmanager
 import hashlib
+import json
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -24,6 +25,7 @@ from custom_components.postnl.auth import (
     AsyncConfigEntryAuth,
     PostNLAuth,
     PostNLAuthError,
+    PostNLConnectionError,
     PostNLConsentRequired,
     PostNLInvalidAuth,
 )
@@ -780,3 +782,61 @@ async def test_revoke_failure_is_an_auth_error(aioclient_mock, hass, answer):
     aioclient_mock.post("https://login.postnl.nl/oauth/revoke", **answer)
     with pytest.raises(PostNLAuthError):
         await PostNLAuth.async_revoke(async_get_clientsession(hass), "ref")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        aiohttp.ClientConnectionError("dns"),
+        TimeoutError(),
+        json.JSONDecodeError("x", "<html>", 0),
+    ],
+)
+async def test_token_request_reports_an_outage_as_a_connection_error(failure):
+    response = _response()
+    response.json.side_effect = failure
+    with pytest.raises(PostNLConnectionError):
+        await PostNLAuth._token_request(_aiohttp_session(response), {})
+
+
+async def test_token_request_refuses_an_answer_that_is_no_object():
+    with pytest.raises(PostNLConnectionError):
+        await PostNLAuth._token_request(
+            _aiohttp_session(_response(json_data=["x"])), {}
+        )
+
+
+@pytest.mark.parametrize(
+    "failure", [aiohttp.ClientConnectionError("dns"), TimeoutError()]
+)
+async def test_login_reports_an_outage_as_a_connection_error(failure):
+    with (
+        patch.object(PostNLAuth, "_login", AsyncMock(side_effect=failure)),
+        pytest.raises(PostNLConnectionError),
+    ):
+        await PostNLAuth("user@example.com", "secret").async_login()
+
+
+async def test_check_and_refresh_token_does_not_log_in_during_an_outage():
+    entry = _entry(
+        {
+            "access_token": "old",
+            "expires_at": 0,
+            "refresh_token": "rt",
+            "issuer": TOKEN_ISSUER,
+        }
+    )
+    hass = _hass()
+    with (
+        patch.object(
+            PostNLAuth,
+            "async_refresh_token",
+            AsyncMock(side_effect=PostNLConnectionError("down")),
+        ),
+        patch.object(PostNLAuth, "async_login", AsyncMock()) as login,
+        pytest.raises(HomeAssistantError) as error,
+    ):
+        await AsyncConfigEntryAuth(hass, entry).check_and_refresh_token()
+    assert not isinstance(error.value, ConfigEntryAuthFailed)
+    login.assert_not_awaited()
+    hass.config_entries.async_update_entry.assert_not_called()
