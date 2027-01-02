@@ -63,12 +63,12 @@ def test_delivery_dt_parses_iso_with_tz():
     assert dt.year == 2026 and dt.hour == 10
 
 
-def test_delivery_dt_assigns_utc_when_naive():
+def test_delivery_dt_reads_a_naive_time_as_dutch():
     parcel = {"delivered_at": "2026-06-12T10:00:00"}
     dt = _delivery_dt(parcel)
     assert dt is not None
     assert dt.tzinfo is not None
-    assert dt.tzinfo.utcoffset(dt).total_seconds() == 0
+    assert dt == datetime(2026, 6, 12, 8, 0, tzinfo=UTC)
 
 
 def test_delivery_dt_handles_z_suffix():
@@ -1810,7 +1810,7 @@ def test_sort_handles_z_suffix_timestamps():
 
 def test_sort_mixes_naive_and_aware_timestamps_without_crashing():
     # Regression: PostNL sometimes returns mixed-tz timestamps in the same
-    # bucket. The sort treated naive values as UTC, otherwise Python raises
+    # bucket. The sort reads naive values as Dutch time, otherwise Python raises
     # "can't compare offset-naive and offset-aware datetimes".
     parcels = [
         _ts_parcel("aware", planned_from="2026-06-15T10:00:00+00:00"),
@@ -2745,3 +2745,24 @@ def test_letters_fetched_only_after_a_successful_letters_fetch(hass):
     assert coordinator.letters_fetched is False
     coordinator._known_letter_ids = set()
     assert coordinator.letters_fetched is True
+
+
+# ---------------------------------------------------------------------------
+# Delivery time, filter and measurements
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("sent", "published"),
+    [
+        ("2026-05-22T13:15:00", "2026-05-22T13:15:00+02:00"),
+        ("2026-12-22T13:15:00", "2026-12-22T13:15:00+01:00"),
+        ("2026-05-22T13:15:00Z", "2026-05-22T13:15:00Z"),
+        ("garbage", None),
+    ],
+)
+def test_delivered_at_always_has_an_offset(sent, published):
+    parcel = normalize_parcel(
+        {"barcode": "X", "delivered": True, "delivery_date": sent}
+    )
+    assert parcel["delivered_at"] == published

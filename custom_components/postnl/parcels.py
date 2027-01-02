@@ -658,9 +658,11 @@ def normalize_parcel(
     delivered = status is ParcelStatus.DELIVERED
     delivered_at = None
     if delivered:
-        delivered_at = parcel.get("delivery_date") or _observed_delivery_time(
-            parcel.get("observations")
+        # ``deliveredTimeStamp`` has no offset and is Dutch local time.
+        moment = _moment(parcel.get("delivery_date"), _ZONE) or _moment(
+            _observed_delivery_time(parcel.get("observations")), _ZONE
         )
+        delivered_at = moment[2] if moment else None
     planned_from, planned_to = planned_for_status(
         status,
         *planned_window(*_delivery_window(parcel), zone=_ZONE),
@@ -806,7 +808,7 @@ def _parse_iso(value: str | None) -> datetime | None:
     """Parse an ISO 8601 string to an aware datetime, or ``None`` on failure.
 
     PostNL mixes offset-aware and naive timestamps in the same payload; naive
-    values are treated as UTC so a mixed list still sorts without crashing.
+    values are Dutch local time.
     """
     if not value:
         return None
@@ -815,7 +817,7 @@ def _parse_iso(value: str | None) -> datetime | None:
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
+        dt = dt.replace(tzinfo=_ZONE)
     return dt
 
 
@@ -836,20 +838,11 @@ def sort_parcels_by_ts(
     with_ts: list[tuple[datetime, dict]] = []
     without_ts: list[dict] = []
     for parcel in parcels:
-        value = parcel.get(key_field)
-        if not isinstance(value, str) or not value:
+        dt = _parse_iso(parcel.get(key_field))
+        if dt is None:
             without_ts.append(parcel)
-            continue
-        try:
-            dt = datetime.fromisoformat(value)
-        except ValueError:
-            without_ts.append(parcel)
-            continue
-        # PostNL mixes offset-aware and naive timestamps in the same payload;
-        # treat naive values as UTC so the sort doesn't crash on a mixed list.
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=UTC)
-        with_ts.append((dt, parcel))
+        else:
+            with_ts.append((dt, parcel))
     with_ts.sort(key=lambda item: item[0], reverse=descending)
     return [p for _, p in with_ts] + without_ts
 
