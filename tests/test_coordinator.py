@@ -54,6 +54,7 @@ from custom_components.postnl.parcels import (
 
 from .payloads import (
     BARCODE,
+    delivered_observations,
     letter_sample,
     observations,
     sdui_payload,
@@ -2906,3 +2907,58 @@ async def test_null_objects_do_not_break_a_parcel(hass, nulls):
     parcel = await coordinator.transform_shipment(shipment_sample())
     assert parcel["status"] == ParcelStatus.OUT_FOR_DELIVERY
     assert parcel["planned_from"] is None
+
+
+def _at_pickup_point(*, collected: bool = False) -> dict:
+    reply = track_and_trace()
+    reply["colli"][BARCODE]["retailDeliveryLocation"] = _POINT
+    events = delivered_observations() if collected else observations()
+    events.append(
+        {
+            "observationDate": "2026-05-22T12:00:00+02:00",
+            "observationCode": "J12",
+            "description": "Ligt klaar",
+        }
+    )
+    reply["colli"][BARCODE]["analyticsInfo"]["allObservations"] = events
+    return reply
+
+
+async def test_rerouted_parcel_stays_a_pickup_once_collected(hass):
+    """The address type still says home; only the events know it was rerouted."""
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace.side_effect = [
+        _at_pickup_point(),
+        requests.exceptions.ConnectionError("down"),
+        _at_pickup_point(collected=True),
+    ]
+    waiting = await coordinator.transform_shipment(shipment_sample())
+    assert waiting["status"] == ParcelStatus.AT_PICKUP_POINT
+    for _ in range(2):
+        collected = await coordinator.transform_shipment(
+            shipment_sample(delivered=True)
+        )
+        assert collected["status"] == ParcelStatus.DELIVERED
+        assert collected["pickup"] is True
+        assert collected["pickup_point"] == "De Winkel"
+
+
+async def test_history_shows_a_collected_parcel_was_a_pickup(hass):
+    """First seen after collection, as after a restart."""
+    coordinator = _make_history_coordinator(hass, include_history=True)
+    coordinator.jouw_api.track_and_trace.return_value = _at_pickup_point(collected=True)
+    parcel = await coordinator.transform_shipment(shipment_sample(delivered=True))
+    assert parcel["pickup"] is True
+    assert parcel["pickup_point"] == "De Winkel"
+    coordinator.jouw_api.track_and_trace.assert_called_once()
+
+
+async def test_parcel_rerouted_to_a_home_address_is_no_pickup(hass):
+    coordinator = _make_coordinator(hass)
+    coordinator.jouw_api.track_and_trace.return_value = track_and_trace()
+    underway = await coordinator.transform_shipment(
+        {**shipment_sample(), "deliveryAddressType": "ServicePoint"}
+    )
+    assert underway["pickup"] is True
+    parcel = await coordinator.transform_shipment(shipment_sample(delivered=True))
+    assert parcel["pickup"] is False

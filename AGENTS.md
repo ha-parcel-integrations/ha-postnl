@@ -145,7 +145,10 @@ the sole source again.
 **Parcel contract:** `planned_*` go through `planned_window` (zone
 `Europe/Amsterdam`) and are emptied at `at_pickup_point`, `returning` and
 `delivered`; `pickup` is the `ServicePoint` address type, else any observation
-that reached `at_pickup_point`, so it stays true once collected. `pickup_point`
+that reached `at_pickup_point`, so it stays true once collected (a rerouted
+parcel keeps its home address type: the coordinator passes `pickup_seen`, from
+the last poll's events, never from its address type). `delivered_at` always has
+an offset: PostNL's own time has none and is Dutch local time. `pickup_point`
 is the name in the colli's `retailDeliveryLocation` (pending until a real parcel
 shows it); a collected parcel costs one extra Track & Trace call, cached per
 barcode. `next_delivery` skips a

@@ -413,6 +413,12 @@ converted to canonical kg and cm with the long edge as `length`. Delivered
 parcels don't read them from T&T, so weight and dimensions are `None` there and
 `receiver` is the GraphQL `receiverTitle`.
 
+**A collected parcel stays a pickup.** A home delivery rerouted to a PostNL Point
+can keep its home address type, so the delivered path also looks at the events:
+those of the last poll before collection, or of a Track & Trace reply that was
+read anyway. Without either (a restart after collection, with the history option
+off) the address type is all there is; no extra call is made for it.
+
 ## Events and surfaces
 
 **Incoming events** (`postnl_parcel_registered` / `_status_changed` /

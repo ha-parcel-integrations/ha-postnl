@@ -48,6 +48,7 @@ from .parcels import (
     normalize_parcel,
     retail_point_name,
     sort_parcels_by_ts,
+    visited_pickup_point,
 )
 from .tracking_extra_fields import FIELDS as TRACKING_FIELDS
 
@@ -751,11 +752,20 @@ class PostNLCoordinator(DataUpdateCoordinator):
                     company = await self.hass.async_add_executor_job(
                         self._delivered_sender_company, shipment
                     )
+                barcode = shipment.get("barcode")
+                # The last poll before collection; its address type may have
+                # changed since, so only the events count.
+                before = self._parcel_cache.get(barcode, {}) if barcode else {}
+                pickup_seen = visited_pickup_point(
+                    before.get("raw", {}).get("observations")
+                ) or visited_pickup_point(
+                    _extract_observations(self._delivered_colli_cache.get(barcode, {}))
+                )
                 pickup_point = None
-                if shipment.get("deliveryAddressType") == "ServicePoint":
+                if pickup_seen or shipment.get("deliveryAddressType") == "ServicePoint":
                     pickup_point = await self.hass.async_add_executor_job(
                         self._delivered_pickup_point, shipment
-                    )
+                    ) or before.get("pickup_point")
                 return normalize_parcel(
                     {
                         "key": shipment.get("key"),
@@ -781,7 +791,8 @@ class PostNLCoordinator(DataUpdateCoordinator):
                     },
                     history=history,
                     shipment=shipment,
-                    colli=self._delivered_colli_cache.get(shipment.get("barcode")),
+                    colli=self._delivered_colli_cache.get(barcode),
+                    pickup_seen=pickup_seen,
                 )
 
             _LOGGER.debug(

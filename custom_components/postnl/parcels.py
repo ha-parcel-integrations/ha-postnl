@@ -586,6 +586,14 @@ def is_pickup(
     )
 
 
+def visited_pickup_point(observations: list[dict] | None) -> bool:
+    """Whether the parcel reached a pickup point at any moment."""
+    return any(
+        milestone is ParcelStatus.AT_PICKUP_POINT
+        for _, milestone, _ in _walk_milestones(_order_observations(observations))[0]
+    )
+
+
 def is_placeholder_title(title: str | None, barcode: str | None) -> bool:
     """Return whether a GraphQL ``title`` names no shop.
 
@@ -639,6 +647,7 @@ def normalize_parcel(
     history: list[dict] | None = None,
     shipment: dict | None = None,
     colli: dict | None = None,
+    pickup_seen: bool = False,
 ) -> dict:
     """Wrap a transformed PostNL parcel in the canonical carrier-agnostic shape.
 
@@ -657,6 +666,9 @@ def normalize_parcel(
 
     ``shipment`` (account list) and ``colli`` (Track & Trace) are the replies
     ``extra`` is built from; ``raw`` has already renamed and dropped fields.
+
+    ``pickup_seen`` says the parcel was at a pickup point before, for a
+    delivered parcel whose own data no longer shows it.
     """
     status = map_parcel_status(parcel)
     # GraphQL can keep ``delivered: false`` and no timestamp while Track &
@@ -674,14 +686,10 @@ def normalize_parcel(
         *planned_window(*_delivery_window(parcel), zone=_ZONE),
     )
     pickup = is_pickup(
-        parcel.get("delivery_address_type") == "ServicePoint",
+        parcel.get("delivery_address_type") == "ServicePoint"
+        or pickup_seen
+        or visited_pickup_point(parcel.get("observations")),
         status,
-        (
-            milestone
-            for _, milestone, _ in _walk_milestones(
-                _order_observations(parcel.get("observations"))
-            )[0]
-        ),
     )
     weight_kg, canonical_dimensions = _convert_native_dimensions(
         parcel.get("dimensions")
