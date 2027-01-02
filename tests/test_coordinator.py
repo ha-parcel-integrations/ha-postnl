@@ -2787,3 +2787,12 @@ def test_delivered_filter_keeps_the_most_recent_parcels():
     ]
     kept = [p["barcode"] for p in _apply_delivered_filter(parcels, entry)]
     assert kept == ["june", "march"]
+
+
+def test_zero_measurements_are_missing_measurements():
+    assert _convert_native_dimensions(
+        {"weight": 0, "depth": 0, "width": 0, "height": 0}
+    ) == (None, None)
+    assert _convert_native_dimensions(
+        {"weight": 500, "depth": 300, "width": 200, "height": 0}
+    ) == (0.5, None)

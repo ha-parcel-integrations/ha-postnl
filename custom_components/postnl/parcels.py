@@ -424,11 +424,17 @@ def _convert_native_dimensions(
     """
     if not native:
         return None, None
-    weight_g = native.get("weight")
+
+    def measured(key: str) -> float | None:
+        # Zero means PostNL has not measured the parcel.
+        value = native.get(key)
+        return value if isinstance(value, int | float) and value > 0 else None
+
+    weight_g = measured("weight")
     weight_kg = weight_g / 1000 if weight_g is not None else None
-    depth_mm = native.get("depth")
-    width_mm = native.get("width")
-    height_mm = native.get("height")
+    depth_mm = measured("depth")
+    width_mm = measured("width")
+    height_mm = measured("height")
     if depth_mm is None or width_mm is None or height_mm is None:
         return weight_kg, None
     length_cm = depth_mm / 10
