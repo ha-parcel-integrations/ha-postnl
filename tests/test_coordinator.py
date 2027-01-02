@@ -12,6 +12,8 @@ import requests
 
 from custom_components.postnl.const import (
     CAPABILITIES,
+    CONF_DELIVERED_FILTER_AMOUNT,
+    CONF_DELIVERED_FILTER_TYPE,
     CONF_INCLUDE_HISTORY,
     DOMAIN,
     HOT_INTERVAL_MINUTES,
@@ -37,6 +39,7 @@ from custom_components.postnl.letters import (
 )
 from custom_components.postnl.parcels import (
     _OBSERVATION_META_CODES,
+    _apply_delivered_filter,
     _convert_native_dimensions,
     _delivery_dt,
     _extract_observations,
@@ -2766,3 +2769,21 @@ def test_delivered_at_always_has_an_offset(sent, published):
         {"barcode": "X", "delivered": True, "delivery_date": sent}
     )
     assert parcel["delivered_at"] == published
+
+
+def test_delivered_filter_keeps_the_most_recent_parcels():
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        options={
+            CONF_DELIVERED_FILTER_TYPE: "parcels",
+            CONF_DELIVERED_FILTER_AMOUNT: 2,
+        },
+    )
+    parcels = [
+        _ts_parcel("january", delivered_at="2026-01-01T10:00:00+01:00"),
+        _ts_parcel("unknown"),
+        _ts_parcel("june", delivered_at="2026-06-01T10:00:00+02:00"),
+        _ts_parcel("march", delivered_at="2026-03-01T10:00:00+01:00"),
+    ]
+    kept = [p["barcode"] for p in _apply_delivered_filter(parcels, entry)]
+    assert kept == ["june", "march"]

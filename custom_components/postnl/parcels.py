@@ -859,4 +859,5 @@ def _apply_delivered_filter(parcels: list[dict], entry: ConfigEntry) -> list[dic
         cutoff = datetime.now(UTC) - timedelta(days=filter_amount)
         return [p for p in parcels if (dt := _delivery_dt(p)) is None or dt >= cutoff]
 
-    return parcels[:filter_amount]
+    newest_first = sort_parcels_by_ts(parcels, "delivered_at", descending=True)
+    return newest_first[:filter_amount]
